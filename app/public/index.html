@@ -91,8 +91,8 @@ textarea{width:100%;-webkit-user-select:text;user-select:text}
 .court{position:relative;margin-top:8px}
 .court svg{display:block;width:100%;height:auto;border-radius:10px;background:#c98a4b;cursor:crosshair}
 .court .hint{position:absolute;left:8px;top:6px;font-size:11px;color:#3a1f05;font-weight:600;pointer-events:none}
-.misc{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
-.misc button{font-size:13px;padding:9px 4px}
+.misc{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.misc button{font-size:12.5px;padding:8px 3px;line-height:1.15}
 .banner{margin:0 12px;padding:10px 14px;border-radius:12px;background:#2a1a08;border:1px solid var(--acc);color:var(--acc2);font-weight:600;display:none}
 .banner.show{display:block;margin-top:10px}
 /* lower */
@@ -235,6 +235,8 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
   <div class="row"><h3 class="grow" style="margin:0">Game setup</h3><button id="closeSetup">Close</button></div>
   <div class="two" style="margin-top:10px"><div id="setAway"></div><div id="setHome"></div></div>
   <div class="row" style="margin-top:6px;align-items:flex-end">
+    <label class="f">Rules<select id="cfgLevel"><option value="hs">High school (NFHS)</option><option value="ncaam">College men (NCAA)</option><option value="ncaaw">College women (NCAA)</option><option value="custom">Custom</option></select></label>
+    <label class="f">3-point line<select id="cfgArc"><option value="hs">High school 19' 9"</option><option value="college">College 22' 1¾"</option></select></label>
     <label class="f">Game is played in<select id="cfgPeriods"><option value="4">Quarters</option><option value="2">Halves</option></select></label>
     <label class="f">Period length (min)<input id="cfgLen" type="number" step="0.5" style="width:90px"></label>
     <label class="f">Overtime (min)<input id="cfgOT" type="number" step="0.5" style="width:80px"></label>
@@ -468,13 +470,14 @@ function renderPrompt() {
 
 // ---------- court (optional shot location)
 const COURT_W = 500, COURT_H = 470; // feet x10: 50 ft wide, 47 ft deep half court; basket at (250, 52)
-function shotValue(x, y) { const dx = x - 250, dy = y - 52; const d = Math.hypot(dx, dy); if (y <= 52 + 89 && Math.abs(dx) >= 197) return 3; return d >= 197.5 ? 3 : 2; } // NFHS 19'9"
+const ARC = () => (D && D.arcs && D.arcs[D.game.config.arc === 'college' ? 'college' : 'hs']) || { r: 197.5, c: 197, y: 141 };
+function shotValue(x, y) { const A = ARC(), dx = x - 250, dy = y - 52; if (y <= A.y && Math.abs(dx) >= A.c) return 3; return Math.hypot(dx, dy) >= A.r ? 3 : 2; } // NFHS 19'9" or NCAA 22'1.75"
 function inPaint(x, y) { return Math.abs(x - 250) <= 60 && y <= 190; }
 function drawCourt() {
   const lines = `<rect x="2" y="2" width="496" height="466" fill="none" stroke="#fff" stroke-width="3"/>
     <rect x="190" y="2" width="120" height="188" fill="rgba(255,255,255,.12)" stroke="#fff" stroke-width="3"/>
     <circle cx="250" cy="190" r="60" fill="none" stroke="#fff" stroke-width="3"/>
-    <path d="M53 2 V${52 + 89} A197.5 197.5 0 0 0 447 ${52 + 89} V2" fill="none" stroke="#fff" stroke-width="3"/>
+    <path d="M${250 - ARC().c} 2 V${ARC().y} A${ARC().r} ${ARC().r} 0 0 0 ${250 + ARC().c} ${ARC().y} V2" fill="none" stroke="#fff" stroke-width="3"/>
     <circle cx="250" cy="52" r="8" fill="none" stroke="#ff5a1f" stroke-width="3"/><line x1="220" y1="40" x2="280" y2="40" stroke="#fff" stroke-width="4"/>
     <path d="M190 468 A60 60 0 0 1 310 468" fill="none" stroke="#fff" stroke-width="3"/>`;
   const dot = pendingLoc ? `<circle cx="${pendingLoc.x}" cy="${pendingLoc.y}" r="12" fill="#ffd400" stroke="#000" stroke-width="3"/><text x="${pendingLoc.x + 16}" y="${pendingLoc.y + 6}" font-size="22" font-weight="800" fill="#000">${pendingLoc.v}</text>` : '';
@@ -534,6 +537,7 @@ function renderMisc() {
   const st = D.state;
   if (!st.started) for (const s of ['away', 'home']) m.append(el('button', { onclick: () => post({ type: 'tip', side: s }) }, `Tip won by ${ab(s)}`));
   else m.append(el('button', { onclick: e => tapTwice(e.currentTarget, 'Tap again: held ball', () => post({ type: 'held' })), title: 'Possession goes by the arrow, the arrow flips' }, `Held ball (arrow ${st.arrow ? ab(st.arrow) : '—'})`));
+  m.append(el('button', { onclick: () => { post({ type: 'media' }); toast('Media timeout: clock stopped'); }, title: 'Stops the clock; no team is charged a timeout' }, '📺 Media timeout'));
   m.append(el('button', { onclick: e => tapTwice(e.currentTarget, `End the ${st.perText}?`, () => { post({ type: 'endp' }); prompt = null; renderPrompt(); }) }, st.final ? 'Game is final' : `End ${st.perText}`));
   if (st.started) m.append(el('button', { onclick: () => { prompt = { kind: 'note', text: '' }; renderPrompt(); const i = $('#prompt input'); if (i) i.focus(); } }, '✎ Note'));
 }
@@ -555,9 +559,10 @@ function renderAll() {
   ban.classList.toggle('show', need.length > 0 && !st.final);
   ban.textContent = need.length ? `${need.map(ab).join(' and ')} ${need.length > 1 ? 'need' : 'needs'} five on the floor: tap players on the bench to put them in.` : '';
   renderTeams(); renderSel(); renderPrompt(); renderMisc(); renderClock();
+  if (renderAll._arc !== D.game.config.arc) { renderAll._arc = D.game.config.arc; drawCourt(); }
   // plays
   const lg = $('#log'); lg.innerHTML = '';
-  D.log.slice().reverse().slice(0, 100).forEach(l => lg.append(el('div', { class: 'it' + (l.id === editId ? ' sel' : '') + (l.scored ? ' score' : ''), style: D.game.teams[l.side] && !['endp', 'note', 'held'].includes(l.type) ? `--tc:${col(l.side)}` : '', onclick: () => openEdit(l.id) },
+  D.log.slice().reverse().slice(0, 100).forEach(l => lg.append(el('div', { class: 'it' + (l.id === editId ? ' sel' : '') + (l.scored ? ' score' : ''), style: D.game.teams[l.side] && !['endp', 'note', 'held', 'media'].includes(l.type) ? `--tc:${col(l.side)}` : '', onclick: () => openEdit(l.id) },
     el('div', { class: 'm' }, `${l.per <= (D.game.config.periods || 4) ? 'P' + l.per : 'OT'} ${l.clock}  ·  ${ab('away')} ${l.away}-${ab('home')} ${l.home}`), l.desc)));
   renderEdit();
   // on-air
@@ -724,6 +729,7 @@ async function openSetup() {
   $('#setHome').innerHTML = ''; $('#setAway').innerHTML = '';
   $('#setHome').append(teamForm('home')); $('#setAway').append(teamForm('away'));
   const c = D.game.config;
+  $('#cfgLevel').value = c.level || 'hs'; $('#cfgArc').value = c.arc || 'hs';
   $('#cfgPeriods').value = String(c.periods || 4); $('#cfgLen').value = c.plen; $('#cfgOT').value = c.otlen; $('#cfgTO').value = c.toTotal; $('#cfgFoul').value = c.foulRule; $('#cfgOut').value = c.foulOut; $('#cfgStop').value = c.autoStop === false ? '0' : '1'; $('#cfgOurs').value = c.ourTeam || 'home';
   $('#setupInfo').innerHTML = `Data files folder: <b>${esc(D.outputDir)}</b><br>Open the entry app on another device at: ${D.addresses.map(a => `<b>${esc(a)}</b>`).join(' · ')}`;
   $('#setup').classList.add('show');
@@ -731,9 +737,17 @@ async function openSetup() {
 async function saveSetup() {
   const teams = {};
   for (const s of ['home', 'away']) teams[s] = Object.assign(formTeam(s), { label: $('#' + s + 'Label').value.trim() });
-  const r = await api('/api/setup', 'POST', { teams, config: { periods: Number($('#cfgPeriods').value), plen: Number($('#cfgLen').value) || 8, otlen: Number($('#cfgOT').value) || 4, toTotal: Number($('#cfgTO').value) || 5, foulRule: $('#cfgFoul').value, foulOut: Number($('#cfgOut').value) || 5, autoStop: $('#cfgStop').value === '1', ourTeam: $('#cfgOurs').value } });
+  const r = await api('/api/setup', 'POST', { teams, config: { level: $('#cfgLevel').value, arc: $('#cfgArc').value, periods: Number($('#cfgPeriods').value), plen: Number($('#cfgLen').value) || 8, otlen: Number($('#cfgOT').value) || 4, toTotal: Number($('#cfgTO').value) || 5, foulRule: $('#cfgFoul').value, foulOut: Number($('#cfgOut').value) || 5, autoStop: $('#cfgStop').value === '1', ourTeam: $('#cfgOurs').value } });
   toast('Setup saved' + (r && r.logos && r.logos.length ? ' · ' + r.logos.join(' · ') : '')); $('#setup').classList.remove('show');
 }
+// one tap sets every rule for the level; change any of them afterwards and the menu shows Custom
+const PRESETS = {
+  hs: { periods: 4, plen: 8, otlen: 4, toTotal: 5, foulRule: 'quarter', foulOut: 5, arc: 'hs' },
+  ncaam: { periods: 2, plen: 20, otlen: 5, toTotal: 4, foulRule: 'half', foulOut: 5, arc: 'college' },
+  ncaaw: { periods: 4, plen: 10, otlen: 5, toTotal: 4, foulRule: 'quarter', foulOut: 5, arc: 'college' },
+};
+$('#cfgLevel').onchange = () => { const p = PRESETS[$('#cfgLevel').value]; if (!p) return; $('#cfgPeriods').value = String(p.periods); $('#cfgLen').value = p.plen; $('#cfgOT').value = p.otlen; $('#cfgTO').value = p.toTotal; $('#cfgFoul').value = p.foulRule; $('#cfgOut').value = p.foulOut; $('#cfgArc').value = p.arc; toast('Rules set: check timeouts against your league'); };
+['#cfgPeriods', '#cfgLen', '#cfgOT', '#cfgTO', '#cfgFoul', '#cfgOut', '#cfgArc'].forEach(id => $(id).addEventListener('change', () => { const p = PRESETS[$('#cfgLevel').value]; if (!p) return; const cur = { periods: Number($('#cfgPeriods').value), plen: Number($('#cfgLen').value), otlen: Number($('#cfgOT').value), toTotal: Number($('#cfgTO').value), foulRule: $('#cfgFoul').value, foulOut: Number($('#cfgOut').value), arc: $('#cfgArc').value }; if (Object.keys(p).some(k => p[k] !== cur[k])) $('#cfgLevel').value = 'custom'; }));
 $('#setupBtn').onclick = openSetup;
 $('#closeSetup').onclick = () => $('#setup').classList.remove('show');
 $('#saveSetup').onclick = saveSetup;

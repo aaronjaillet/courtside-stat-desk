@@ -235,9 +235,9 @@ function renderBoard() {
 }
 function courtSVG(side) {
   const shots = (D.shots || []).filter(s => s.side === side);
-  const c = col(side);
+  const c = col(side), A = (D.arcs || {})[D.game.config.arc === 'college' ? 'college' : 'hs'] || { r: 197.5, c: 197, y: 141 };
   return `<svg viewBox="0 0 500 470"><rect x="0" y="0" width="500" height="470" fill="rgba(201,138,75,.92)"/>
-    <g fill="none" stroke="#fff" stroke-width="4"><rect x="2" y="2" width="496" height="466"/><rect x="190" y="2" width="120" height="188" fill="rgba(255,255,255,.12)"/><circle cx="250" cy="190" r="60"/><path d="M53 2 V141 A197.5 197.5 0 0 0 447 141 V2"/><circle cx="250" cy="52" r="8" stroke="#ff5a1f"/></g>
+    <g fill="none" stroke="#fff" stroke-width="4"><rect x="2" y="2" width="496" height="466"/><rect x="190" y="2" width="120" height="188" fill="rgba(255,255,255,.12)"/><circle cx="250" cy="190" r="60"/><path d="M${250 - A.c} 2 V${A.y} A${A.r} ${A.r} 0 0 0 ${250 + A.c} ${A.y} V2"/><circle cx="250" cy="52" r="8" stroke="#ff5a1f"/></g>
     ${shots.map(s => s.made ? `<circle cx="${s.x}" cy="${s.y}" r="11" fill="${c}" stroke="#fff" stroke-width="3"/>` : `<g stroke="#121a33" stroke-width="5"><line x1="${s.x - 9}" y1="${s.y - 9}" x2="${s.x + 9}" y2="${s.y + 9}"/><line x1="${s.x + 9}" y1="${s.y - 9}" x2="${s.x - 9}" y2="${s.y + 9}"/></g>`).join('')}</svg>`;
 }
 function boxTable(s) {

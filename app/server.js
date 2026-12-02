@@ -49,7 +49,7 @@ fs.mkdirSync(GAMES, { recursive: true });
 
 // ---------------------------------------------------------------- game file
 const CURRENT = path.join(GAMES, 'current.json');
-const DEFAULT_CONFIG = { plen: 8, otlen: 4, periods: 4, foulRule: 'quarter', toTotal: 5, foulOut: 5, autoStop: true, ourTeam: 'home' };
+const DEFAULT_CONFIG = { level: 'hs', arc: 'hs', plen: 8, otlen: 4, periods: 4, foulRule: 'quarter', toTotal: 5, foulOut: 5, autoStop: true, ourTeam: 'home' };
 const DEFAULT_UI = () => ({ featured: { mode: 'clear' }, rotation: 0, board: 'off', requests: [], notes: { game: '', home: '', away: '' }, clock: { running: false, left: 8 * 60, at: Date.now() }, info: '' });
 let game = readJSON(CURRENT, null) || defaultGame();
 function defaultGame() {
@@ -227,6 +227,7 @@ function infoText() {
   if (s.final) return 'FINAL';
   if (last && last.type === 'endp') return /HALFTIME/.test(last.desc) ? 'HALFTIME' : `END ${s.per - 1 <= 4 ? ['', '1ST', '2ND', '3RD', '4TH'][s.per - 1] : 'OT'}`;
   if (!game.ui.clock.running && last && last.type === 'timeout') return `TIMEOUT ${cap(game.teams[last.side].abbr)}`;
+  if (!game.ui.clock.running && last && last.type === 'media') return 'MEDIA TIMEOUT';
   return '';
 }
 function scorebug() {
@@ -418,7 +419,8 @@ function talkingPoints() {
       if (p.p3m >= 3 && p.p3m === p.p3a) out.push({ k: 'hot', side, num: id, t: `${who} is a perfect ${p.p3m}-for-${p.p3a} from three.` });
       else if (p.p3m >= 3) out.push({ k: 'hot', side, num: id, t: `${who} has ${p.p3m} three-pointers (${p.p3m}-${p.p3a}).` });
       if (p.reb >= 8 && p.pts >= 8) out.push({ k: 'dd', side, num: id, t: `${who} is ${p.pts >= 10 && p.reb >= 10 ? 'already in double figures in points and rebounds' : 'closing in on a double-double'} (${p.pts} pts, ${p.reb} reb).` });
-      const trouble = (s.per <= 2 && p.pf >= 3) || p.pf >= 4;
+      const half1 = s.per <= (game.config.periods || 4) / 2, mx = game.config.foulOut || 5;
+      const trouble = (half1 && p.pf >= mx - 2) || p.pf >= mx - 1;
       if (p.pf >= game.config.foulOut) out.push({ k: 'foul', side, num: id, t: `${who} has fouled out.` });
       else if (trouble) out.push({ k: 'foul', side, num: id, t: `${who} is in foul trouble with ${p.pf} fouls${R.state.onCourt[side].includes(id) ? ' and is still on the floor' : ''}.` });
     }
@@ -441,7 +443,7 @@ function payload() {
     state: R.state, team: R.team, players: R.players, log: R.log, scoring: R.scoring, shots: R.shots, summary: R.summary,
     featured: featuredData(), scorebug: scorebug(), leaders: leadersRow(), lastTouch: R.lastTouch, lastFeatured: R.lastFeatured, clock: clockInfo(),
     talking: talkingPoints(), outputDir: OUT, launcher: LAUNCHER, version: { current: VERSION, latest: latestVersion, updatedFrom }, addresses: addresses(),
-    photos: photosMap(), logos: { home: logoFor('home').url, away: logoFor('away').url },
+    arcs: E.ARCS, photos: photosMap(), logos: { home: logoFor('home').url, away: logoFor('away').url },
     teamRows: TEAM_ROWS.map(([label, f]) => ({ stat: label, home: f(R.team.home), away: f(R.team.away) })),
   };
 }
@@ -452,7 +454,7 @@ function addresses() {
 }
 
 // ---------------------------------------------------------------- plays & clock actions
-const STOPS = ['foul', 'timeout', 'held', 'endp'];
+const STOPS = ['foul', 'timeout', 'media', 'held', 'endp'];
 function addPlay(p) {
   if (p.cid) { const dup = game.plays.find(x => x.cid === p.cid); if (dup) return dup; }
   p.id = p.id || 'p' + nextId++;
@@ -525,6 +527,7 @@ function streamDeck(cmd, q) {
     case 'undo': { const last = R.log[R.log.length - 1]; const p = game.plays.pop(); changed('undo'); return p ? `Undid: ${last ? last.desc : p.type}` : 'Nothing to undo'; }
     case 'timeout': { addPlay({ type: 'timeout', side: sideOf(team || 'home'), kind: q.get('kind') === '30' ? '30' : 'full' }); return R.log[R.log.length - 1].desc; }
     case 'endp': case 'period': { addPlay({ type: 'endp' }); return R.log[R.log.length - 1].desc; }
+    case 'media': { addPlay({ type: 'media' }); return 'Media timeout (clock stopped)'; }
     case 'held': case 'jump': { addPlay({ type: 'held' }); return R.log[R.log.length - 1].desc; }
     case 'info': { game.ui.info = (q.get('text') || '').toUpperCase().slice(0, 24); changed('info'); return game.ui.info ? 'Info: ' + game.ui.info : 'Info cleared'; }
     case 'uno': {

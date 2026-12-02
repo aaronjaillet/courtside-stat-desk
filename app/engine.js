@@ -115,7 +115,7 @@ function replay(game, opts = {}) {
   const lastFG = { home: null, away: null }, lastPts = { home: null, away: null };
   const gameSec = (per, clock) => { let t = 0; for (let k = 1; k < per; k++) t += periodLen(k, cfg); return t + periodLen(per, cfg) - clock; };
 
-  const bucket = per => cfg.foulRule === 'half' ? (per <= 2 ? 1 : 2) : Math.min(per, cfg.periods || 4);
+  const bucket = per => cfg.foulRule === 'half' ? (per <= (cfg.periods || 4) / 2 ? 1 : 2) : Math.min(per, cfg.periods || 4);
   const foulCount = (s, per) => team[s].fouls[bucket(per)] || 0;
 
   function advance(c) {
@@ -164,7 +164,7 @@ function replay(game, opts = {}) {
     if (c !== null && p.type !== 'endp') advance(c);
     const id = has(p.p) ? String(p.p) : '';
     let desc = '', scored = 0;
-    if (!['sub', 'timeout', 'note', 'endp', 'adjust', 'tip', 'held', 'foul'].includes(p.type) && !(p.type === 'ft' && pendingFlip && pendingFlip.side === s)) pendingFlip = null;
+    if (!['sub', 'timeout', 'media', 'note', 'endp', 'adjust', 'tip', 'held', 'foul'].includes(p.type) && !(p.type === 'ft' && pendingFlip && pendingFlip.side === s)) pendingFlip = null;
     if (['shot', 'ft', 'reb', 'to', 'foul', 'tip', 'held'].includes(p.type)) st.started = true;
 
     switch (p.type) {
@@ -287,6 +287,7 @@ function replay(game, opts = {}) {
         break;
       }
       case 'adjust': { const v = num(p.pts); st.score[s] += v; team[s].pts += v; team[s].per[st.per - 1] = (team[s].per[st.per - 1] || 0) + v; desc = `Score adjustment: ${(T[s].abbr || s).toUpperCase()} ${v >= 0 ? '+' : ''}${v}`; break; }
+      case 'media': desc = 'Media timeout'; break;
       case 'note': desc = p.text || 'Note'; break;
       default: desc = p.type;
     }
@@ -366,4 +367,7 @@ function leaders(R, side) {
   return out;
 }
 
-module.exports = { dn, pidOf, assignIds, replay, lines, boxes, leaders, CAT_LABEL, FOUL_KIND, TO_KIND, parseClock, fmtClock, fmtMin, periodName, periodLen, other, blankPlayer, pct };
+// 3-point line on the half-court drawing (units: 0.1 ft; basket at x 250, y 52)
+//   hs: NFHS 19'9"; college: NCAA 22'1.75" arc with 21'7.875" corners
+const ARCS = { hs: { r: 197.5, c: 197, y: 141 }, college: { r: 221.5, c: 216.6, y: 98 } };
+module.exports = { ARCS, dn, pidOf, assignIds, replay, lines, boxes, leaders, CAT_LABEL, FOUL_KIND, TO_KIND, parseClock, fmtClock, fmtMin, periodName, periodLen, other, blankPlayer, pct };
