@@ -250,6 +250,8 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
     <span class="grow"></span>
     <a href="/export/boxscore.txt" target="_blank"><button>Box score</button></a>
     <a href="/export/boxscore.csv"><button>Box score CSV</button></a>
+    <label style="display:inline-block"><button onclick="this.nextElementSibling.click()">Import teams file</button><input type="file" id="loadTeams" accept=".json" style="display:none"></label>
+    <a href="/export/teams.json"><button>Export team library</button></a>
     <a href="/export/game.json"><button>Save game file</button></a>
     <label style="display:inline-block"><button onclick="this.nextElementSibling.click()">Load game file</button><input type="file" id="loadFile" accept=".json" style="display:none"></label>
   </div>
@@ -674,18 +676,42 @@ function renderVersion() {
 if (isHost) { const ask = () => fetch('/api/checkupdate').catch(() => {}); setTimeout(ask, 2500); window.addEventListener('focus', ask); }
 
 // ---------- setup
+let LIB = { teams: [] };
+const rosterText = roster => (roster || []).map(r => { const a = [r.num, r.name, r.pos || '', r.yr || '', r.ht || '', (r.note || '').replace(/[\t\n]/g, ' ')]; while (a.length > 2 && !a[a.length - 1]) a.pop(); return a.join(', '); }).join('\n');
+function fillTeam(side, t) {
+  $('#' + side + 'Name').value = t.name || ''; $('#' + side + 'Abbr').value = t.abbr || ''; $('#' + side + 'Short').value = t.short || '';
+  $('#' + side + 'Color').value = t.color || '#444444'; $('#' + side + 'Color2').value = t.color2 || '#d3202f'; $('#' + side + 'Logo').value = t.logoUrl || '';
+  $('#' + side + 'Roster').value = rosterText(t.roster);
+  $('#' + side + 'Label').value = t.label || '';
+}
+function formTeam(side) { return { name: $('#' + side + 'Name').value.trim(), abbr: $('#' + side + 'Abbr').value.trim().toUpperCase(), short: $('#' + side + 'Short').value.trim().toUpperCase(), color: $('#' + side + 'Color').value, color2: $('#' + side + 'Color2').value, logoUrl: $('#' + side + 'Logo').value.trim(), roster: parseRoster($('#' + side + 'Roster').value) }; }
+function libSelect(side) {
+  const sel = el('select', { id: side + 'Lib', style: 'flex:1;min-width:0' }, el('option', { value: '' }, LIB.teams.length ? 'Load a saved team…' : 'No saved teams yet'), LIB.teams.map(t => el('option', { value: t.key }, `${t.label} (${t.roster.length} players)`)));
+  sel.onchange = () => { const t = LIB.teams.find(x => x.key === sel.value); if (t) { fillTeam(side, t); toast(`${t.label} loaded: press Save setup to use it`); } };
+  return sel;
+}
 function teamForm(side) {
   const t = T(side);
   return el('div', {}, el('h3', {}, side === 'home' ? 'Home team' : 'Away team'),
+    el('div', { class: 'row', style: 'margin-bottom:8px' }, libSelect(side),
+      el('input', { id: side + 'Label', placeholder: 'Library name, e.g. VHHS Girls', value: t.label || '', style: 'width:170px' }),
+      el('button', { onclick: async () => { const tm = Object.assign(formTeam(side), { label: $('#' + side + 'Label').value.trim() || $('#' + side + 'Name').value.trim() }); const r = await api('/api/library/save', 'POST', { team: tm }); LIB.teams = r.teams; refreshLibSelects(); toast(`Saved "${tm.label}" to the team library`); } }, 'Save to library')),
     el('div', { class: 'row' },
       el('label', { class: 'f', style: 'flex:2' }, 'Name', el('input', { id: side + 'Name', value: t.name || '' })),
       el('label', { class: 'f', style: 'flex:1' }, 'Abbrev.', el('input', { id: side + 'Abbr', value: t.abbr || '', maxlength: 6 })),
       el('label', { class: 'f', style: 'flex:1.2' }, 'Scorebug name', el('input', { id: side + 'Short', value: t.short || '', placeholder: 'VESTAVIA', maxlength: 12 })),
       el('label', { class: 'f' }, 'Color', el('input', { id: side + 'Color', type: 'color', value: t.color || '#444444', style: 'width:54px;padding:2px' })),
       el('label', { class: 'f' }, 'Stripe', el('input', { id: side + 'Color2', type: 'color', value: t.color2 || '#d3202f', style: 'width:54px;padding:2px' }))),
+    el('div', { class: 'row', style: 'align-items:flex-end;margin-bottom:6px' },
+      el('label', { class: 'f', style: 'flex:1;margin:0' }, 'Logo web address (optional: downloaded into your logos folder)', el('input', { id: side + 'Logo', value: t.logoUrl || '', placeholder: 'https://…/logo.png' })),
+      D.logos[side] ? el('img', { src: D.logos[side] + '?t=' + Date.now(), style: 'height:38px;width:38px;object-fit:contain;background:#0b0f19;border-radius:6px' }) : null,
+      el('button', { onclick: async () => { const r = await api('/api/logo/fetch', 'POST', { abbr: $('#' + side + 'Abbr').value.trim(), url: $('#' + side + 'Logo').value.trim() }); toast(r.ok ? `Logo saved as ${r.file}` : r.error); if (r.ok) setTimeout(openSetupKeep, 500); } }, 'Get logo')),
     el('label', { class: 'f' }, 'Roster: one per line: number, name, position, year, height, booth note (only number and name are required; pasting from a spreadsheet works too)',
-      el('textarea', { id: side + 'Roster', rows: 13 }, (t.roster || []).map(r => { const a = [r.num, r.name, r.pos || '', r.yr || '', r.ht || '', (r.note || '').replace(/[\t\n]/g, ' ')]; while (a.length > 2 && !a[a.length - 1]) a.pop(); return a.join(', '); }).join('\n'))));
+      el('textarea', { id: side + 'Roster', rows: 13 }, rosterText(t.roster))));
 }
+function refreshLibSelects() { for (const s of ['home', 'away']) { const old = $('#' + s + 'Lib'); if (old) old.replaceWith(libSelect(s)); } }
+// redraw the setup forms but keep what's been typed
+function openSetupKeep() { const keep = { home: formTeam('home'), away: formTeam('away') }; const lbl = { home: $('#homeLabel').value, away: $('#awayLabel').value }; openSetup(true).then(() => { for (const s of ['home', 'away']) { fillTeam(s, Object.assign({ label: lbl[s] }, keep[s])); } }); }
 function parseRoster(txt) {
   return txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
     let parts = l.includes('\t') ? l.split('\t') : l.includes(',') ? l.split(',') : l.replace(/^#?(\d+)\s*[-–]?\s*/, '$1|').split('|');
@@ -693,7 +719,8 @@ function parseRoster(txt) {
     return { num: (parts[0] || '').replace('#', ''), name: parts[1] || '', pos: parts[2] || '', yr: parts[3] || '', ht: parts[4] || '', note: parts.slice(5).join(', ') };
   }).filter(r => r.num !== '' && /^\d+$/.test(r.num));
 }
-function openSetup() {
+async function openSetup() {
+  try { LIB = await api('/api/library'); } catch {}
   $('#setHome').innerHTML = ''; $('#setAway').innerHTML = '';
   $('#setHome').append(teamForm('home')); $('#setAway').append(teamForm('away'));
   const c = D.game.config;
@@ -703,14 +730,15 @@ function openSetup() {
 }
 async function saveSetup() {
   const teams = {};
-  for (const s of ['home', 'away']) teams[s] = { name: $('#' + s + 'Name').value.trim(), abbr: $('#' + s + 'Abbr').value.trim().toUpperCase(), short: $('#' + s + 'Short').value.trim().toUpperCase(), color: $('#' + s + 'Color').value, color2: $('#' + s + 'Color2').value, roster: parseRoster($('#' + s + 'Roster').value) };
-  await api('/api/setup', 'POST', { teams, config: { periods: Number($('#cfgPeriods').value), plen: Number($('#cfgLen').value) || 8, otlen: Number($('#cfgOT').value) || 4, toTotal: Number($('#cfgTO').value) || 5, foulRule: $('#cfgFoul').value, foulOut: Number($('#cfgOut').value) || 5, autoStop: $('#cfgStop').value === '1', ourTeam: $('#cfgOurs').value } });
-  toast('Setup saved'); $('#setup').classList.remove('show');
+  for (const s of ['home', 'away']) teams[s] = Object.assign(formTeam(s), { label: $('#' + s + 'Label').value.trim() });
+  const r = await api('/api/setup', 'POST', { teams, config: { periods: Number($('#cfgPeriods').value), plen: Number($('#cfgLen').value) || 8, otlen: Number($('#cfgOT').value) || 4, toTotal: Number($('#cfgTO').value) || 5, foulRule: $('#cfgFoul').value, foulOut: Number($('#cfgOut').value) || 5, autoStop: $('#cfgStop').value === '1', ourTeam: $('#cfgOurs').value } });
+  toast('Setup saved' + (r && r.logos && r.logos.length ? ' · ' + r.logos.join(' · ') : '')); $('#setup').classList.remove('show');
 }
 $('#setupBtn').onclick = openSetup;
 $('#closeSetup').onclick = () => $('#setup').classList.remove('show');
 $('#saveSetup').onclick = saveSetup;
 $('#newGame').onclick = e => tapTwice(e.currentTarget, 'Tap again: archive this game and start a new one', async () => { await saveSetup(); await api('/api/newgame', 'POST', { keepTeams: true }); sel = null; prompt = null; toast('New game started (same teams)'); });
+$('#loadTeams').onchange = async e => { const f = e.target.files[0]; if (!f) return; let j; try { j = JSON.parse(await f.text()); } catch { return toast('That file isn\'t a teams file'); } const r = await api('/api/library/import', 'POST', j); if (r.error) return toast(r.error); LIB.teams = r.teams; refreshLibSelects(); toast(`Team library: ${r.added} added, ${r.updated} updated. Pick them from "Load a saved team…"`); e.target.value = ''; };
 $('#loadFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; const r = await api('/api/import', 'POST', JSON.parse(await f.text())); toast(r.ok ? 'Game loaded' : r.error); };
 
 // ---------- share

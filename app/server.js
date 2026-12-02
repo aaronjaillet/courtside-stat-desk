@@ -107,7 +107,7 @@ function save() { const tmp = CURRENT + '.tmp'; fs.writeFileSync(tmp, JSON.strin
 
 // ---------------------------------------------------------------- photos & logos
 const ASSETS = path.join(DATA, 'assets');
-const IMG_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.svg'];
+const IMG_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.svg', '.gif'];
 let assetIndex = { logos: {}, heads: {} };
 function scanAssets() {
   const idx = { logos: {}, heads: {} };
@@ -140,6 +140,35 @@ function photoFor(side, id) {
 }
 function allIds(side) { return new Set([...(game.teams[side].roster || []).map(E.pidOf), ...Object.keys((R && R.players[side]) || {})]); }
 function photosMap() { const out = { home: {}, away: {} }; for (const s of ['home', 'away']) for (const id of allIds(s)) { const u = photoFor(s, id).url; if (u) out[s][id] = u; } return out; }
+
+// ---------------------------------------------------------------- team library & logos
+// Saved teams (name, colors, logo address, roster) live in <data>/teams.json so a team is set up once and loaded from a list.
+const LIB_FILE = path.join(DATA, 'teams.json');
+function readLib() { const l = readJSON(LIB_FILE, null); return l && Array.isArray(l.teams) ? l : { teams: [] }; }
+function writeLib(l) { fs.writeFileSync(LIB_FILE, JSON.stringify(l, null, 1)); }
+const libKey = t => String(t.key || `${t.abbr || t.name}-${t.label || ''}`).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function cleanTeam(t) {
+  const roster = (t.roster || []).filter(r => r && /^\d+$/.test(String(r.num ?? '').trim())).map(r => ({ num: String(r.num).trim(), name: String(r.name || '').trim(), pos: r.pos || '', yr: r.yr || '', ht: r.ht || '', note: r.note || '' }));
+  return { key: libKey(t), label: String(t.label || t.name || t.abbr || 'Team'), name: String(t.name || ''), abbr: String(t.abbr || '').toUpperCase().slice(0, 6), short: String(t.short || '').toUpperCase().slice(0, 12), color: t.color || '#444444', color2: t.color2 || '#d3202f', logoUrl: t.logoUrl || '', roster, source: t.source || '', saved: new Date().toISOString() };
+}
+async function fetchLogo(abbr, url) {
+  // download a logo from a web address into assets/logos/<ABBR>.<ext>
+  if (!abbr) throw new Error('Set the team abbreviation first');
+  if (!/^https?:\/\//i.test(url || '')) throw new Error('That isn\'t a web address');
+  const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0 CourtsideStatDesk' } });
+  if (!r.ok) throw new Error('The site answered ' + r.status);
+  const type = (r.headers.get('content-type') || '').toLowerCase();
+  const ext = type.includes('png') ? '.png' : type.includes('svg') ? '.svg' : type.includes('webp') ? '.webp' : type.includes('jpeg') || type.includes('jpg') ? '.jpg' : type.includes('gif') ? '.gif' : '';
+  if (!ext) throw new Error('That address isn\'t an image (' + (type || 'unknown type') + ')');
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length > 8 * 1024 * 1024) throw new Error('That image is too big');
+  const dir = path.join(ASSETS, 'logos'); fs.mkdirSync(dir, { recursive: true });
+  for (const f of fs.readdirSync(dir)) if (path.basename(f, path.extname(f)).toUpperCase() === abbr.toUpperCase()) { try { fs.renameSync(path.join(dir, f), path.join(dir, f + '.old')); } catch {} }
+  const file = path.join(dir, abbr.toUpperCase() + ext);
+  fs.writeFileSync(file, buf);
+  scanAssets();
+  return path.basename(file);
+}
 
 // ---------------------------------------------------------------- helpers
 const other = E.other;
@@ -508,7 +537,7 @@ function streamDeck(cmd, q) {
 }
 
 // ---------------------------------------------------------------- HTTP
-const MIME = { '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.csv': 'text/csv; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.csv': 'text/csv; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.gif': 'image/gif', '.webmanifest': 'application/manifest+json' };
 function send(res, code, body, type = 'application/json') { res.writeHead(code, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); }
 function body(req) { return new Promise(resolve => { let d = ''; req.on('data', c => (d += c)); req.on('end', () => { try { resolve(d ? JSON.parse(d) : {}); } catch { resolve({}); } }); }); }
 const isLocal = req => /^(::1|127\.|::ffff:127\.)/.test(String(req.socket.remoteAddress || ''));
@@ -600,6 +629,18 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true });
     }
     if (p === '/api/notes' && req.method === 'POST') { const b = await body(req); game.ui.notes = Object.assign(game.ui.notes || {}, b); changed('notes'); return send(res, 200, { ok: true }); }
+    if (p === '/api/library' && req.method === 'GET') return send(res, 200, readLib());
+    if (p === '/api/library/import' && req.method === 'POST') {
+      const b = await body(req); const list = Array.isArray(b.teams) ? b.teams : Array.isArray(b) ? b : [];
+      if (!list.length) return send(res, 400, { error: 'No teams in that file' });
+      const lib = readLib(); let added = 0, updated = 0;
+      for (const t of list.map(cleanTeam)) { const i = lib.teams.findIndex(x => x.key === t.key); if (i >= 0) { lib.teams[i] = t; updated++; } else { lib.teams.push(t); added++; } }
+      writeLib(lib); return send(res, 200, { ok: true, added, updated, teams: lib.teams });
+    }
+    if (p === '/api/library/save' && req.method === 'POST') { const b = await body(req); const t = cleanTeam(b.team || {}); const lib = readLib(); const i = lib.teams.findIndex(x => x.key === t.key); if (i >= 0) lib.teams[i] = t; else lib.teams.push(t); writeLib(lib); return send(res, 200, { ok: true, key: t.key, teams: lib.teams }); }
+    if (p === '/api/library/delete' && req.method === 'POST') { const b = await body(req); const lib = readLib(); lib.teams = lib.teams.filter(x => x.key !== b.key); writeLib(lib); return send(res, 200, { ok: true, teams: lib.teams }); }
+    if (p === '/export/teams.json') { res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Disposition': 'attachment; filename="courtside-teams.json"' }); return res.end(JSON.stringify(readLib(), null, 1)); }
+    if (p === '/api/logo/fetch' && req.method === 'POST') { const b = await body(req); try { const f = await fetchLogo(b.abbr, b.url); changed('logo'); return send(res, 200, { ok: true, file: f }); } catch (e) { return send(res, 200, { ok: false, error: e.message }); } }
     if (p === '/api/setup' && req.method === 'POST') {
       const b = await body(req);
       if (b.teams) for (const side of ['home', 'away']) { const old = JSON.parse(JSON.stringify(game.teams[side])); game.teams[side] = Object.assign(game.teams[side], b.teams[side] || {}); E.assignIds(game.teams[side], old); }
@@ -610,8 +651,10 @@ const server = http.createServer(async (req, res) => {
         if (!game.plays.length && !game.ui.clock.running && Math.abs(game.ui.clock.left - oldLen * 60) < 0.5) clockSet(game.config.plen * 60, false);
       }
       scanAssets();
+      const logoMsgs = [];
+      for (const side of ['home', 'away']) { const t = game.teams[side]; if (t.logoUrl && !assetIndex.logos[cap(t.abbr)]) { try { await fetchLogo(t.abbr, t.logoUrl); logoMsgs.push(`${t.abbr} logo downloaded`); } catch (e) { logoMsgs.push(`${t.abbr} logo: ${e.message}`); } } }
       changed('setup');
-      return send(res, 200, { ok: true });
+      return send(res, 200, { ok: true, logos: logoMsgs });
     }
     if (p === '/api/newgame' && req.method === 'POST') {
       const b = await body(req);

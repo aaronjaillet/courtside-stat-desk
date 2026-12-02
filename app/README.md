@@ -21,6 +21,14 @@ The game settings default to NFHS high school rules: **8-minute quarters, 4-minu
 
 The sample game opens with the Vestavia Hills colors and logo and **made-up sample players**. Replace both rosters before your first game.
 
+### Team library and logos
+
+Save a team once and load it from a list next time: in Setup, type a library name (e.g. *VHHS Girls*) and press **Save to library**. Next time pick it from **Load a saved team…** and press **Save setup**. **Import teams file** adds a whole set of teams at once, and **Export team library** saves them to a file to share or back up. The library is kept in `teams.json` in your data folder.
+
+**Logo web address:** paste the address of a team's logo image and press **Get logo** (or just Save setup). Courtside downloads it into `assets/logos` under the team's abbreviation.
+
+For a doubleheader, load the girls teams for the first game. After it, press **Start new game**, load the boys teams and save.
+
 ## Game night flow (stats iPad, held sideways)
 
 The screen has three columns: the away team on the left, the home team on the right, and the action pad in the middle.
