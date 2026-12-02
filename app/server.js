@@ -1,0 +1,644 @@
+'use strict';
+/*
+ * Courtside Stat Desk — local basketball stats server for live broadcasts.
+ *   node server.js            (default port 8788, so it can run next to StatWoman on 8787)
+ * - Stats entry app:      http://<this-computer>:8788/
+ * - Announcer booth:      http://<this-computer>:8788/booth
+ * - Graphics:             http://<this-computer>:8788/gfx
+ * - Stream Deck buttons:  http://<this-computer>:8788/sd/...   (see /deck)
+ * - NewBlue Captivate:    CSV / JSON / TXT files in ./output, rewritten on every play (and every second while the clock runs)
+ * No internet and no npm install required.
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { URL } = require('url');
+const E = require('./engine');
+
+const APP = 'Courtside Stat Desk';
+const REPO = 'aaronjaillet/courtside-stat-desk';
+const ROOT = __dirname;
+// The launcher sets COURTSIDE_DATA to Documents/Courtside Stat Desk; run directly it is this program folder.
+const DATA = process.env.COURTSIDE_DATA ? path.resolve(process.env.COURTSIDE_DATA.replace(/^~(?=$|[\\/])/, os.homedir())) : ROOT;
+const LAUNCHER = !!process.env.COURTSIDE_DATA;
+fs.mkdirSync(DATA, { recursive: true });
+function copyMissing(from, to) {
+  try {
+    const st = fs.statSync(from);
+    if (st.isDirectory()) { fs.mkdirSync(to, { recursive: true }); for (const f of fs.readdirSync(from)) copyMissing(path.join(from, f), path.join(to, f)); }
+    else if (!fs.existsSync(to)) fs.copyFileSync(from, to);
+  } catch {}
+}
+if (DATA !== ROOT) for (const f of ['settings.json', 'assets']) copyMissing(path.join(ROOT, f), path.join(DATA, f));
+const SETTINGS_FILE = path.join(DATA, 'settings.json');
+function readJSON(f, dflt) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return dflt; } }
+
+// ---------------------------------------------------------------- version
+const VERSION = String((readJSON(path.join(ROOT, 'version.json'), {}) || {}).version || '');
+let latestVersion = null, updatedFrom = null, checkLatestNow = async () => {}, lastAsk = 0;
+try { const lv = path.join(DATA, 'last_version.txt'), prev = fs.existsSync(lv) ? fs.readFileSync(lv, 'utf8').trim() : ''; if (VERSION && prev && prev !== VERSION) updatedFrom = prev; if (VERSION) fs.writeFileSync(lv, VERSION); } catch {}
+const settings = Object.assign({ port: 8788, outputDir: 'output', gamesDir: 'games' }, readJSON(SETTINGS_FILE, {}));
+const PORT = Number(process.env.PORT || settings.port);
+const OUT = path.resolve(DATA, process.env.OUTPUT_DIR || settings.outputDir);
+const GAMES = path.resolve(DATA, settings.gamesDir);
+fs.mkdirSync(OUT, { recursive: true });
+fs.mkdirSync(GAMES, { recursive: true });
+
+// ---------------------------------------------------------------- game file
+const CURRENT = path.join(GAMES, 'current.json');
+const DEFAULT_CONFIG = { plen: 8, otlen: 4, periods: 4, foulRule: 'quarter', toTotal: 5, foulOut: 5, autoStop: true, ourTeam: 'home' };
+const DEFAULT_UI = () => ({ featured: { mode: 'clear' }, rotation: 0, board: 'off', requests: [], notes: { game: '', home: '', away: '' }, clock: { running: false, left: 8 * 60, at: Date.now() }, info: '' });
+let game = readJSON(CURRENT, null) || defaultGame();
+function defaultGame() {
+  const seed = readJSON(path.join(ROOT, 'sample-rosters.json'), null);
+  const g = {
+    id: 'game-' + Date.now(), created: new Date().toISOString(),
+    config: Object.assign({}, DEFAULT_CONFIG),
+    teams: seed ? seed.teams : {
+      home: { name: 'Home', abbr: 'HOME', color: '#7a0019', color2: '#ffffff', roster: [] },
+      away: { name: 'Away', abbr: 'AWAY', color: '#003a70', color2: '#ffffff', roster: [] },
+    },
+    plays: [], ui: DEFAULT_UI(),
+  };
+  g.ui.clock.left = g.config.plen * 60;
+  return g;
+}
+game.config = Object.assign({}, DEFAULT_CONFIG, game.config || {});
+game.ui = Object.assign(DEFAULT_UI(), game.ui || {});
+for (const side of ['home', 'away']) E.assignIds(game.teams[side]);
+let nextId = game.plays.reduce((m, p) => Math.max(m, Number(String(p.id).replace(/\D/g, '')) || 0), 0) + 1;
+
+// ---------------------------------------------------------------- game clock
+// The stats person runs a copy of the game clock (Space bar, the clock button or a Stream Deck key).
+// Every play is stamped with it, which gives minutes played, plus/minus and time of possession.
+function clockLeft() { const c = game.ui.clock; return c.running ? Math.max(0, c.left - (Date.now() - c.at) / 1000) : c.left; }
+function clockSet(left, running) {
+  game.ui.clock = { running: !!running && left > 0, left: Math.max(0, Math.round(left * 10) / 10), at: Date.now() };
+}
+function clockInfo() { return { running: game.ui.clock.running, left: clockLeft(), serverNow: Date.now() }; }
+let clockTimer = null;
+function clockTick() {
+  // runs while the clock is running: stops it at 0:00 and keeps scorebug.csv / clock.txt live for Captivate
+  if (!game.ui.clock.running) return;
+  const left = clockLeft();
+  if (left <= 0) { clockSet(0, false); changed('clock reached 0:00'); return; }
+  writeClockFiles();
+}
+function ensureClockTimer() { if (!clockTimer) { clockTimer = setInterval(clockTick, 250); clockTimer.unref(); } }
+
+let R = E.replay(game, { now: clockLeft() });
+let saveTimer = null;
+function changed(reason) {
+  R = E.replay(game, { now: clockLeft() });
+  broadcast('state', payload());
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { save(); writeOutputs(); }, 60);
+  if (reason) console.log(new Date().toLocaleTimeString(), reason);
+}
+function save() { const tmp = CURRENT + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(game, null, 1)); fs.renameSync(tmp, CURRENT); }
+
+// ---------------------------------------------------------------- photos & logos
+const ASSETS = path.join(DATA, 'assets');
+const IMG_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.svg'];
+let assetIndex = { logos: {}, heads: {} };
+function scanAssets() {
+  const idx = { logos: {}, heads: {} };
+  try { for (const f of fs.readdirSync(path.join(ASSETS, 'logos'))) if (IMG_EXT.includes(path.extname(f).toLowerCase())) idx.logos[path.basename(f, path.extname(f)).toUpperCase()] = f; } catch {}
+  try {
+    for (const dir of fs.readdirSync(path.join(ASSETS, 'headshots'))) {
+      const full = path.join(ASSETS, 'headshots', dir);
+      if (!fs.statSync(full).isDirectory()) continue;
+      const m = (idx.heads[dir.toUpperCase()] = {});
+      for (const f of fs.readdirSync(full)) if (IMG_EXT.includes(path.extname(f).toLowerCase())) m[path.basename(f, path.extname(f)).replace(/^0+(?=\d)/, '').toLowerCase()] = dir + '/' + f;
+    }
+  } catch {}
+  assetIndex = idx;
+}
+scanAssets();
+setInterval(scanAssets, 15000).unref();
+const cap = s => String(s || '').toUpperCase();
+function logoFor(side) {
+  const t = game.teams[side];
+  const f = assetIndex.logos[cap(t.abbr)] || assetIndex.logos[side.toUpperCase()];
+  return f ? { file: path.join(ASSETS, 'logos', f), url: '/assets/logos/' + encodeURIComponent(f) } : { file: '', url: '' };
+}
+function photoFor(side, id) {
+  const m = assetIndex.heads[cap(game.teams[side].abbr)] || assetIndex.heads[side.toUpperCase()] || {};
+  const key = String(id).toLowerCase();
+  const r = (game.teams[side].roster || []).find(x => E.pidOf(x) === String(id));
+  const last = r && r.name ? r.name.trim().split(/\s+/).pop().toLowerCase() : '';
+  const f = m[key.replace('~', '-')] || (!key.includes('~') && m[key]) || (last && m[last]);
+  return f ? { file: path.join(ASSETS, 'headshots', f), url: '/assets/headshots/' + f.split('/').map(encodeURIComponent).join('/') } : { file: '', url: '' };
+}
+function allIds(side) { return new Set([...(game.teams[side].roster || []).map(E.pidOf), ...Object.keys((R && R.players[side]) || {})]); }
+function photosMap() { const out = { home: {}, away: {} }; for (const s of ['home', 'away']) for (const id of allIds(s)) { const u = photoFor(s, id).url; if (u) out[s][id] = u; } return out; }
+
+// ---------------------------------------------------------------- helpers
+const other = E.other;
+function sideOf(t) {
+  if (t === 'home' || t === 'away') return t;
+  if (t === 'offense' || t === 'off' || t === 'ball') return R.state.poss || 'home';
+  if (t === 'defense' || t === 'def') return other(R.state.poss || 'away');
+  if (t && t.toUpperCase() === cap(game.teams.home.abbr)) return 'home';
+  if (t && t.toUpperCase() === cap(game.teams.away.abbr)) return 'away';
+  return 'home';
+}
+function rosterEntry(side, id) { return R.roster[side][String(id)] || { num: E.dn(id), name: '', pos: '' }; }
+function resolveNum(side, n) { const r = (game.teams[side].roster || []).find(x => String(x.num) === String(n)); return r ? E.pidOf(r) : String(n); }
+const lastName = n => { const p = String(n || '').trim().split(/\s+/); return p.length > 1 ? p[p.length - 1] : p[0] || ''; };
+const pctTxt = (m, a) => (a ? Math.round((100 * m) / a) + '%' : '—');
+
+function featuredData() {
+  const f = game.ui.featured || { mode: 'clear' };
+  const base = { show: 0, mode: f.mode, team: '', team_name: '', team_abbr: '', color: '', color2: '', number: '', player_id: '', name: '', first: '', last: '', pos: '', year: '', height: '', bio: '', title: '', headline: '', line: '', line2: '', photo: '', photo_url: '', logo: '', logo_url: '', seq: game.ui.featuredSeq || 0 };
+  for (let i = 1; i <= 4; i++) { base['label' + i] = ''; base['value' + i] = ''; }
+  const T = game.teams;
+  if (f.mode === 'player') {
+    const side = f.side, id = String(f.num);
+    const p = R.players[side][id] || E.blankPlayer();
+    const L = E.lines(p);
+    const cat = ['line', 'shoot', 'def'].includes(f.cat) ? f.cat : 'line';
+    const r = rosterEntry(side, id);
+    const parts = (r.name || '').trim().split(/\s+/);
+    Object.assign(base, {
+      show: 1, team: side, team_name: T[side].name, team_abbr: T[side].abbr, color: T[side].color || '', color2: T[side].color2 || '#ffffff',
+      number: E.dn(id), player_id: id, name: r.name || `#${E.dn(id)}`, first: parts.length > 1 ? parts.slice(0, -1).join(' ') : '', last: parts.length > 1 ? parts[parts.length - 1] : parts[0] || '',
+      pos: r.pos || '', year: r.yr || '', height: r.ht || '', bio: [r.pos, r.yr, r.ht].filter(Boolean).join(' · '),
+      photo: photoFor(side, id).file, photo_url: photoFor(side, id).url, logo: logoFor(side).file, logo_url: logoFor(side).url,
+      title: `#${E.dn(id)} ${cap(r.name)}`.trim(), headline: E.CAT_LABEL[cat], line: cat === 'shoot' ? L.shoot : cat === 'def' ? L.def : L.full,
+      line2: `${E.fmtMin(p.secs)} MIN · ${p.pf} PF · ${p.pm > 0 ? '+' : ''}${p.pm}`,
+    });
+    E.boxes(p, cat).forEach((b, i) => { base['label' + (i + 1)] = b[0]; base['value' + (i + 1)] = String(b[1]); });
+  } else if (f.mode === 'team') {
+    const h = R.team.home, a = R.team.away;
+    Object.assign(base, { show: 1, title: 'TEAM STATS', headline: `${cap(T.away.abbr)} vs ${cap(T.home.abbr)}`, line: `FG ${pctTxt(a.fgm, a.fga)} - ${pctTxt(h.fgm, h.fga)} | REB ${a.reb}-${h.reb} | TO ${a.to}-${h.to}`, line2: `3PT ${a.p3m}-${a.p3a} vs ${h.p3m}-${h.p3a} | FT ${a.ftm}-${a.fta} vs ${h.ftm}-${h.fta}` });
+    [['FG%', `${pctTxt(a.fgm, a.fga)}-${pctTxt(h.fgm, h.fga)}`.replace(/%/g, '')], ['3PT', `${a.p3m}-${h.p3m}`], ['REB', `${a.reb}-${h.reb}`], ['TO', `${a.to}-${h.to}`]].forEach((b, i) => { base['label' + (i + 1)] = b[0]; base['value' + (i + 1)] = String(b[1]); });
+  } else if (f.mode === 'teamline') {
+    const side = f.side, t = R.team[side];
+    Object.assign(base, { show: 1, team: side, team_name: T[side].name, team_abbr: T[side].abbr, color: T[side].color || '', logo: logoFor(side).file, logo_url: logoFor(side).url, title: cap(T[side].name), headline: 'TEAM TONIGHT', line: `${t.fgm}-${t.fga} FG (${pctTxt(t.fgm, t.fga)}), ${t.p3m}-${t.p3a} 3PT, ${t.ftm}-${t.fta} FT`, line2: `${t.reb} REB · ${t.ast} AST · ${t.to} TO · ${t.offTO} PTS OFF TO` });
+    [['FG%', pctTxt(t.fgm, t.fga)], ['3PT', `${t.p3m}-${t.p3a}`], ['REB', t.reb], ['TO', t.to]].forEach((b, i) => { base['label' + (i + 1)] = b[0]; base['value' + (i + 1)] = String(b[1]); });
+  } else if (f.mode === 'text') {
+    Object.assign(base, { show: 1, title: f.title || '', headline: f.headline || '', line: f.line || '', line2: f.line2 || '' });
+  }
+  return base;
+}
+
+function infoText() {
+  // short text for the scorebug's info tab
+  const s = R.state, last = R.log[R.log.length - 1];
+  if (game.ui.info) return game.ui.info;
+  if (s.final) return 'FINAL';
+  if (last && last.type === 'endp') return /HALFTIME/.test(last.desc) ? 'HALFTIME' : `END ${s.per - 1 <= 4 ? ['', '1ST', '2ND', '3RD', '4TH'][s.per - 1] : 'OT'}`;
+  if (!game.ui.clock.running && last && last.type === 'timeout') return `TIMEOUT ${cap(game.teams[last.side].abbr)}`;
+  return '';
+}
+function scorebug() {
+  const s = R.state, T = game.teams, left = clockLeft();
+  const sb = {
+    period: s.final ? 'FINAL' : s.perText, period_num: s.per, clock: s.final ? '' : E.fmtClock(left), clock_running: game.ui.clock.running ? 1 : 0,
+    info: infoText(), last_play: (R.log[R.log.length - 1] || {}).desc || '',
+    arrow: s.arrow ? cap(T[s.arrow].abbr) : '', run: s.run && s.run.pts >= 6 ? `${cap(T[s.run.side].abbr)} ${s.run.text} RUN` : '',
+  };
+  for (const side of ['home', 'away']) Object.assign(sb, {
+    [side + '_name']: T[side].name, [side + '_abbr']: T[side].abbr, [side + '_short']: T[side].short || T[side].abbr, [side + '_score']: s.score[side],
+    [side + '_fouls']: R.team[side].foulsNow, [side + '_bonus']: s.bonus[side], [side + '_to']: s.to[side],
+    [side + '_to_dots']: '●'.repeat(s.to[side]) + '○'.repeat(Math.max(0, game.config.toTotal - s.to[side])),
+    [side + '_poss']: !s.final && s.poss === side ? '●' : '', [side + '_arrow']: !s.final && s.arrow === side ? (side === 'home' ? '▶' : '◀') : '',
+    [side + '_color']: T[side].color || '', [side + '_color2']: T[side].color2 || '#ffffff', [side + '_logo']: logoFor(side).file, [side + '_logo_url']: logoFor(side).url,
+  });
+  return sb;
+}
+
+const TEAM_ROWS = [
+  ['Field Goals', t => `${t.fgm}-${t.fga}`], ['FG %', t => pctTxt(t.fgm, t.fga)], ['3-Pointers', t => `${t.p3m}-${t.p3a}`], ['3PT %', t => pctTxt(t.p3m, t.p3a)],
+  ['Free Throws', t => `${t.ftm}-${t.fta}`], ['FT %', t => pctTxt(t.ftm, t.fta)], ['Rebounds', t => t.reb], ['Offensive Reb', t => t.oreb], ['Defensive Reb', t => t.dreb],
+  ['Assists', t => t.ast], ['Steals', t => t.stl], ['Blocks', t => t.blk], ['Turnovers', t => t.to], ['Fouls', t => t.pf],
+  ['Points off Turnovers', t => t.offTO], ['Second-Chance Points', t => t.second], ['Points in the Paint', t => t.paint], ['Fast-Break Points', t => t.fb], ['Bench Points', t => t.bench],
+  ['Largest Lead', t => t.largestLead], ['Longest Run', t => t.longestRun], ['Possessions', t => t.poss], ['Time of Possession', t => E.fmtMin(t.top)],
+];
+const TEAM_KEYS = ['fg', 'fg_pct', 'p3', 'p3_pct', 'ft', 'ft_pct', 'reb', 'oreb', 'dreb', 'ast', 'stl', 'blk', 'to', 'pf', 'pts_off_to', 'second_chance', 'paint', 'fast_break', 'bench', 'largest_lead', 'longest_run', 'possessions', 'top'];
+
+function playerRows(side) {
+  const rows = [];
+  const ids = [...allIds(side)].sort((a, b) => Number(E.dn(a)) - Number(E.dn(b)) || a.localeCompare(b));
+  for (const id of ids) {
+    const p = R.players[side][id] || E.blankPlayer();
+    const r = rosterEntry(side, id), L = E.lines(p);
+    rows.push({
+      number: E.dn(id), player_id: id, name: r.name || '', last: lastName(r.name), pos: r.pos || '', year: r.yr || '', height: r.ht || '', team: game.teams[side].abbr,
+      on_court: R.state.onCourt[side].includes(id) ? 1 : 0, starter: p.starter ? 1 : 0, min: E.fmtMin(p.secs),
+      pts: p.pts, fgm: p.fgm, fga: p.fga, fg: `${p.fgm}-${p.fga}`, fg_pct: pctTxt(p.fgm, p.fga), p3m: p.p3m, p3a: p.p3a, p3: `${p.p3m}-${p.p3a}`, ftm: p.ftm, fta: p.fta, ft: `${p.ftm}-${p.fta}`,
+      oreb: p.oreb, dreb: p.dreb, reb: p.reb, ast: p.ast, stl: p.stl, blk: p.blk, to: p.to, pf: p.pf, tech: p.tech, plus_minus: p.pm,
+      line: L.line, shooting_line: L.shoot, full_line: L.full, photo: photoFor(side, id).file,
+    });
+  }
+  return rows;
+}
+const LEAD_CATS = ['pts', 'reb', 'ast', 'stl', 'blk', 'p3m'];
+function leadersRow() {
+  const row = {};
+  for (const side of ['home', 'away']) {
+    const L = E.leaders(R, side);
+    for (const cat of LEAD_CATS) {
+      const x = L[cat], r = x ? rosterEntry(side, x.num) : null;
+      row[`${side}_${cat}_number`] = x ? E.dn(x.num) : '';
+      row[`${side}_${cat}_id`] = x ? x.num : '';
+      row[`${side}_${cat}_name`] = x ? (r.name || `#${E.dn(x.num)}`) : '';
+      row[`${side}_${cat}_value`] = x ? x.v : '';
+      row[`${side}_${cat}_line`] = x ? E.lines(x.p).line : '';
+      row[`${side}_${cat}_photo`] = x ? photoFor(side, x.num).file : '';
+    }
+  }
+  return row;
+}
+function onCourtRows() {
+  const rows = [];
+  for (const side of ['away', 'home']) {
+    const oc = R.state.onCourt[side];
+    for (let i = 0; i < 5; i++) {
+      const id = oc[i]; const p = id ? R.players[side][id] || E.blankPlayer() : null; const r = id ? rosterEntry(side, id) : {};
+      rows.push({ team: game.teams[side].abbr, side, slot: i + 1, number: id ? E.dn(id) : '', name: r.name || '', last: lastName(r.name), pos: r.pos || '', pts: p ? p.pts : '', reb: p ? p.reb : '', ast: p ? p.ast : '', pf: p ? p.pf : '', line: p ? E.lines(p).line : '', photo: id ? photoFor(side, id).file : '' });
+    }
+  }
+  return rows;
+}
+function linescoreRow() {
+  const row = {}, np = Math.max(game.config.periods || 4, R.state.per);
+  for (const side of ['home', 'away']) {
+    row[side + '_abbr'] = game.teams[side].abbr;
+    for (let k = 0; k < np; k++) row[`${side}_p${k + 1}`] = R.team[side].per[k] ?? '';
+    row[side + '_total'] = R.state.score[side];
+  }
+  return row;
+}
+
+// ---------------------------------------------------------------- outputs
+function csvCell(v) { const s = v === null || v === undefined ? '' : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function toCSV(rows, headers) { headers = headers || (rows[0] ? Object.keys(rows[0]) : []); return [headers.map(csvCell).join(','), ...rows.map(r => headers.map(h => csvCell(r[h])).join(','))].join('\r\n') + '\r\n'; }
+function writeOut(name, content) {
+  const f = path.join(OUT, name), tmp = f + '.tmp';
+  try { fs.writeFileSync(tmp, content); fs.renameSync(tmp, f); }
+  catch { try { fs.writeFileSync(f, content); } catch (e) { console.error('Could not write', name, e.message); } try { fs.unlinkSync(tmp); } catch {} }
+}
+function writeClockFiles() { const sb = scorebug(); writeOut('scorebug.csv', toCSV([sb])); writeOut('clock.txt', sb.clock + '\r\n'); }
+function writeOutputs() {
+  const sb = scorebug(), fe = featuredData();
+  writeOut('scorebug.csv', toCSV([sb]));
+  writeOut('clock.txt', sb.clock + '\r\n');
+  writeOut('featured.csv', toCSV([fe]));
+  const h = R.team.home, a = R.team.away;
+  writeOut('team_stats.csv', toCSV(TEAM_ROWS.map(([label, f]) => ({ stat: label, home: f(h), away: f(a) })), ['stat', 'home', 'away']));
+  const wide = { home_abbr: game.teams.home.abbr, away_abbr: game.teams.away.abbr };
+  TEAM_ROWS.forEach(([, f], i) => { wide['home_' + TEAM_KEYS[i]] = f(h); wide['away_' + TEAM_KEYS[i]] = f(a); });
+  writeOut('team_stats_wide.csv', toCSV([wide]));
+  writeOut('home_players.csv', toCSV(playerRows('home')));
+  writeOut('away_players.csv', toCSV(playerRows('away')));
+  writeOut('leaders.csv', toCSV([leadersRow()]));
+  writeOut('oncourt.csv', toCSV(onCourtRows()));
+  writeOut('linescore.csv', toCSV([linescoreRow()]));
+  writeOut('scoring.csv', toCSV(R.scoring.map(x => ({ period: x.per, clock: x.clock, team: game.teams[x.side].abbr, points: x.pts, player: x.who, home_score: x.home, away_score: x.away })), ['period', 'clock', 'team', 'points', 'player', 'home_score', 'away_score']));
+  writeOut('plays.csv', toCSV(R.log.map(l => ({ n: l.i + 1, period: l.per, clock: l.clock, team: game.teams[l.side] ? game.teams[l.side].abbr : '', description: l.desc, home: l.home, away: l.away })), ['n', 'period', 'clock', 'team', 'description', 'home', 'away']));
+  writeOut('last_play.txt', sb.last_play + '\r\n');
+  writeOut('game.json', JSON.stringify({ scorebug: sb, featured: fe, team: R.team, leaders: leadersRow(), linescore: linescoreRow(), oncourt: onCourtRows(), scoring: R.scoring, home_players: playerRows('home'), away_players: playerRows('away') }, null, 1));
+  writeOut('boxscore.csv', boxScoreCSV());
+}
+
+// ---------------------------------------------------------------- box score (text + CSV for MaxPreps / the coach)
+function boxScoreCSV() {
+  const rows = [];
+  for (const side of ['away', 'home']) {
+    for (const r of playerRows(side)) if (r.min !== '0:00' || r.pts || r.fga || r.reb || r.pf) rows.push({ team: r.team, number: r.number, name: r.name, starter: r.starter ? 'Y' : '', min: r.min, fgm: r.fgm, fga: r.fga, p3m: r.p3m, p3a: r.p3a, ftm: r.ftm, fta: r.fta, oreb: r.oreb, dreb: r.dreb, reb: r.reb, ast: r.ast, stl: r.stl, blk: r.blk, to: r.to, pf: r.pf, pts: r.pts, plus_minus: r.plus_minus });
+    const t = R.team[side];
+    rows.push({ team: game.teams[side].abbr, number: '', name: 'TEAM TOTALS', starter: '', min: '', fgm: t.fgm, fga: t.fga, p3m: t.p3m, p3a: t.p3a, ftm: t.ftm, fta: t.fta, oreb: t.oreb, dreb: t.dreb, reb: t.reb, ast: t.ast, stl: t.stl, blk: t.blk, to: t.to, pf: t.pf, pts: t.pts, plus_minus: '' });
+  }
+  return toCSV(rows, ['team', 'number', 'name', 'starter', 'min', 'fgm', 'fga', 'p3m', 'p3a', 'ftm', 'fta', 'oreb', 'dreb', 'reb', 'ast', 'stl', 'blk', 'to', 'pf', 'pts', 'plus_minus']);
+}
+function boxScore() {
+  const T = game.teams, s = R.state, np = Math.max(game.config.periods || 4, s.per);
+  const L = [];
+  L.push(`${T.away.name} ${s.score.away} at ${T.home.name} ${s.score.home}${s.final ? ' (FINAL)' : ` (${s.perText} ${E.fmtClock(clockLeft())})`}`, '');
+  L.push('Score by period  ' + Array.from({ length: np }, (_, k) => String(k < (game.config.periods || 4) ? k + 1 : 'O' + (k + 1 - (game.config.periods || 4))).padStart(4)).join('') + '     T');
+  for (const side of ['away', 'home']) L.push(`${(T[side].abbr + '               ').slice(0, 16)} ${R.team[side].per.slice(0, np).map(v => String(v).padStart(4)).join('')}  ${String(s.score[side]).padStart(4)}`);
+  for (const side of ['away', 'home']) {
+    L.push('', `${cap(T[side].name)}`);
+    L.push(`${'#  Player'.padEnd(24)}${'MIN'.padStart(6)}${'FG'.padStart(7)}${'3PT'.padStart(7)}${'FT'.padStart(7)}${'OR'.padStart(4)}${'DR'.padStart(4)}${'REB'.padStart(5)}${'AST'.padStart(5)}${'STL'.padStart(5)}${'BLK'.padStart(5)}${'TO'.padStart(4)}${'PF'.padStart(4)}${'PTS'.padStart(5)}${'+/-'.padStart(5)}`);
+    for (const r of playerRows(side)) {
+      if (r.min === '0:00' && !r.pts && !r.fga && !r.reb && !r.pf) continue;
+      L.push(`${(r.number + (r.starter ? '*' : ' ') + ' ' + r.name).padEnd(24).slice(0, 24)}${r.min.padStart(6)}${r.fg.padStart(7)}${r.p3.padStart(7)}${r.ft.padStart(7)}${String(r.oreb).padStart(4)}${String(r.dreb).padStart(4)}${String(r.reb).padStart(5)}${String(r.ast).padStart(5)}${String(r.stl).padStart(5)}${String(r.blk).padStart(5)}${String(r.to).padStart(4)}${String(r.pf).padStart(4)}${String(r.pts).padStart(5)}${((r.plus_minus > 0 ? '+' : '') + r.plus_minus).padStart(5)}`);
+    }
+    const t = R.team[side];
+    L.push(`${'TEAM (' + t.treb + ' team reb)'.padEnd(24)}${''.padStart(6)}${`${t.fgm}-${t.fga}`.padStart(7)}${`${t.p3m}-${t.p3a}`.padStart(7)}${`${t.ftm}-${t.fta}`.padStart(7)}${String(t.oreb).padStart(4)}${String(t.dreb).padStart(4)}${String(t.reb).padStart(5)}${String(t.ast).padStart(5)}${String(t.stl).padStart(5)}${String(t.blk).padStart(5)}${String(t.to).padStart(4)}${String(t.pf).padStart(4)}${String(t.pts).padStart(5)}`);
+    L.push(`FG ${pctTxt(t.fgm, t.fga)} · 3PT ${pctTxt(t.p3m, t.p3a)} · FT ${pctTxt(t.ftm, t.fta)}   (* starter)`);
+  }
+  L.push('', `${''.padEnd(24)}${T.away.abbr.padStart(10)}${T.home.abbr.padStart(10)}`);
+  for (const [label, f] of TEAM_ROWS) L.push(`${label.padEnd(24)}${String(f(R.team.away)).padStart(10)}${String(f(R.team.home)).padStart(10)}`);
+  L.push('', `Lead changes: ${R.summary.leadChanges} · Ties: ${R.summary.ties}`);
+  return L.join('\r\n') + '\r\n';
+}
+
+// ---------------------------------------------------------------- talking points (booth)
+function talkingPoints() {
+  const out = [], T = game.teams, s = R.state, A = side => cap(T[side].abbr);
+  const mmss = sec => E.fmtMin(sec);
+  if (s.run && s.run.pts >= 6) out.push({ k: 'run', t: `${A(s.run.side)} is on a ${s.run.pts}-0 run.` });
+  for (const side of ['home', 'away']) {
+    const d = s.drought[side];
+    if (s.started && d.fg >= 150) out.push({ k: 'drought', t: `${A(side)} ${d.anyFG ? 'has gone' : 'has gone'} ${mmss(d.fg)} without a field goal.` });
+  }
+  const diff = s.score.home - s.score.away;
+  for (const side of ['home', 'away']) if (R.team[side].largestLead >= 5) out.push({ k: 'lead', t: `${A(side)}'s largest lead: ${R.team[side].largestLead}.` });
+  if (R.summary.leadChanges || R.summary.ties) out.push({ k: 'lc', t: `${R.summary.leadChanges} lead change${R.summary.leadChanges === 1 ? '' : 's'} and ${R.summary.ties} tie${R.summary.ties === 1 ? '' : 's'} so far.` });
+  for (const side of ['home', 'away']) {
+    const L = E.leaders(R, side);
+    if (L.pts && L.pts.v >= 8) { const r = rosterEntry(side, L.pts.num); out.push({ k: 'lead', side, num: L.pts.num, t: `${r.name || '#' + E.dn(L.pts.num)} leads ${A(side)} with ${L.pts.v} points (${E.lines(L.pts.p).shoot}).` }); }
+    for (const [id, p] of Object.entries(R.players[side])) {
+      const r = rosterEntry(side, id), who = r.name || '#' + E.dn(id);
+      if (p.p3m >= 3 && p.p3m === p.p3a) out.push({ k: 'hot', side, num: id, t: `${who} is a perfect ${p.p3m}-for-${p.p3a} from three.` });
+      else if (p.p3m >= 3) out.push({ k: 'hot', side, num: id, t: `${who} has ${p.p3m} three-pointers (${p.p3m}-${p.p3a}).` });
+      if (p.reb >= 8 && p.pts >= 8) out.push({ k: 'dd', side, num: id, t: `${who} is ${p.pts >= 10 && p.reb >= 10 ? 'already in double figures in points and rebounds' : 'closing in on a double-double'} (${p.pts} pts, ${p.reb} reb).` });
+      const trouble = (s.per <= 2 && p.pf >= 3) || p.pf >= 4;
+      if (p.pf >= game.config.foulOut) out.push({ k: 'foul', side, num: id, t: `${who} has fouled out.` });
+      else if (trouble) out.push({ k: 'foul', side, num: id, t: `${who} is in foul trouble with ${p.pf} fouls${R.state.onCourt[side].includes(id) ? ' and is still on the floor' : ''}.` });
+    }
+  }
+  for (const side of ['home', 'away']) if (s.bonus[side]) out.push({ k: 'bonus', t: `${A(side)} is in the ${s.bonus[side].toLowerCase()} (${A(other(side))} has ${R.team[other(side)].foulsNow} team fouls).` });
+  const h = R.team.home, a = R.team.away;
+  if (Math.abs(h.reb - a.reb) >= 5) { const w = h.reb > a.reb ? 'home' : 'away'; out.push({ k: 'reb', t: `${A(w)} owns the boards ${R.team[w].reb}-${R.team[other(w)].reb} (${R.team[w].oreb} offensive).` }); }
+  for (const side of ['home', 'away']) { const t = R.team[side]; if (t.offTO >= 6) out.push({ k: 'to', t: `${A(side)} has ${t.offTO} points off ${R.team[other(side)].to} ${A(other(side))} turnovers.` }); if (t.second >= 6) out.push({ k: 'sc', t: `${A(side)} has ${t.second} second-chance points.` }); if (t.bench >= 8) out.push({ k: 'bench', t: `${A(side)}'s bench has scored ${t.bench}.` }); }
+  for (const side of ['home', 'away']) { const t = R.team[side]; if (t.fga >= 10) out.push({ k: 'fg', t: `${A(side)} is shooting ${pctTxt(t.fgm, t.fga)} (${t.fgm}-${t.fga})${t.p3a >= 4 ? `, ${t.p3m}-${t.p3a} from three` : ''}.` }); }
+  if (diff === 0 && s.started) out.unshift({ k: 'tie', t: `Tied at ${s.score.home}.` });
+  return out.slice(0, 14);
+}
+
+// ---------------------------------------------------------------- live updates (SSE)
+const clients = new Set();
+function broadcast(event, data) { const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`; for (const res of clients) { try { res.write(msg); } catch {} } }
+function payload() {
+  return {
+    app: APP, game: { id: game.id, config: game.config, teams: game.teams, plays: game.plays, ui: game.ui },
+    state: R.state, team: R.team, players: R.players, log: R.log, scoring: R.scoring, shots: R.shots, summary: R.summary,
+    featured: featuredData(), scorebug: scorebug(), leaders: leadersRow(), lastTouch: R.lastTouch, lastFeatured: R.lastFeatured, clock: clockInfo(),
+    talking: talkingPoints(), outputDir: OUT, launcher: LAUNCHER, version: { current: VERSION, latest: latestVersion, updatedFrom }, addresses: addresses(),
+    photos: photosMap(), logos: { home: logoFor('home').url, away: logoFor('away').url },
+    teamRows: TEAM_ROWS.map(([label, f]) => ({ stat: label, home: f(R.team.home), away: f(R.team.away) })),
+  };
+}
+function addresses() {
+  const list = [];
+  for (const ifs of Object.values(os.networkInterfaces())) for (const i of ifs || []) if (i.family === 'IPv4' && !i.internal) list.push(`http://${i.address}:${PORT}`);
+  return [`http://localhost:${PORT}`, ...list];
+}
+
+// ---------------------------------------------------------------- plays & clock actions
+const STOPS = ['foul', 'timeout', 'held', 'endp'];
+function addPlay(p) {
+  if (p.cid) { const dup = game.plays.find(x => x.cid === p.cid); if (dup) return dup; }
+  p.id = p.id || 'p' + nextId++;
+  if (p.clock === undefined || p.clock === null || p.clock === '') p.clock = Math.round(clockLeft() * 10) / 10;
+  game.plays.push(p);
+  if (p.type === 'endp') { const tmp = E.replay(game); clockSet(E.periodLen(tmp.state.per, game.config), false); game.ui.info = ''; }
+  else if (game.config.autoStop && game.ui.clock.running && (STOPS.includes(p.type) || (p.type === 'to' && !p.stl && p.kind !== 'bad' && p.kind !== 'lost'))) clockSet(clockLeft(), false);
+  changed(`play: ${p.type}`);
+  return p;
+}
+function clockAction(action, value) {
+  const left = clockLeft();
+  if (action === 'start') { if (!game.ui.clock.running && left > 0) clockSet(left, true); }
+  else if (action === 'stop') clockSet(left, false);
+  else if (action === 'toggle') clockSet(left, !game.ui.clock.running);
+  else if (action === 'set') { const v = E.parseClock(value); if (v !== null) clockSet(v, false); }
+  else if (action === 'adjust') clockSet(Math.max(0, left + Number(value || 0)), game.ui.clock.running);
+  else if (action === 'reset') clockSet(E.periodLen(R.state.per, game.config), false);
+  ensureClockTimer();
+  changed(null);
+  return `${E.fmtClock(clockLeft())} ${game.ui.clock.running ? '▶ running' : '■ stopped'}`;
+}
+
+// ---------------------------------------------------------------- featured / Stream Deck actions
+function setFeatured(f, why) { if (f.mode !== 'clear') game.ui.lastFeatured = f; game.ui.featured = f; game.ui.featuredSeq = (game.ui.featuredSeq || 0) + 1; changed(why || 'featured'); return describeFeatured(); }
+const BOARDS = ['off', 'team', 'leaders', 'linescore', 'lineups', 'shotchart', 'box-home', 'box-away'];
+function setBoard(b) { game.ui.board = BOARDS.includes(b) ? b : 'off'; game.ui.boardSeq = (game.ui.boardSeq || 0) + 1; changed('board ' + game.ui.board); return game.ui.board === 'off' ? 'Board cleared' : 'Board: ' + game.ui.board; }
+function describeFeatured() { const f = featuredData(); if (!f.show) return 'Graphic cleared'; return `${f.title || f.headline}: ${f.line}`.slice(0, 120); }
+function featureLeader(side, cat) { const L = E.leaders(R, side)[cat]; if (!L) return null; return setFeatured({ mode: 'player', side, num: L.num, cat: cat === 'stl' || cat === 'blk' || cat === 'def' ? 'def' : cat === 'p3m' ? 'shoot' : 'line' }, `feature ${side} ${cat} leader`); }
+function rotationList() {
+  const out = [];
+  for (const side of [sideOf('offense'), sideOf('defense')]) { const L = E.leaders(R, side); for (const cat of ['pts', 'reb', 'ast']) if (L[cat] && !out.some(x => x.side === side && x.num === L[cat].num)) out.push({ mode: 'player', side, num: L[cat].num, cat: 'line' }); }
+  out.push({ mode: 'team' });
+  return out;
+}
+function streamDeck(cmd, q) {
+  const [a, b] = cmd.split('/').filter(Boolean);
+  const team = q.get('team');
+  switch (a) {
+    case 'status': return `${game.teams.away.abbr} ${R.state.score.away} - ${game.teams.home.abbr} ${R.state.score.home} | ${R.state.perText} ${E.fmtClock(clockLeft())}`;
+    case 'clock': return clockAction(b || q.get('do') || 'toggle', q.get('value') || q.get('to') || q.get('by'));
+    case 'feature': {
+      switch (b) {
+        case 'last': { const lf = R.lastFeatured; if (!lf) return 'No player yet'; return setFeatured({ mode: 'player', side: lf.side, num: lf.num, cat: q.get('cat') || 'line' }, 'feature last'); }
+        case 'scorer': return featureLeader(sideOf(team || 'home'), 'pts') || 'No points yet';
+        case 'rebounder': return featureLeader(sideOf(team || 'home'), 'reb') || 'No rebounds yet';
+        case 'assists': return featureLeader(sideOf(team || 'home'), 'ast') || 'No assists yet';
+        case 'shooter': return featureLeader(sideOf(team || 'home'), 'p3m') || 'No threes yet';
+        case 'defender': return featureLeader(sideOf(team || 'home'), 'def') || 'No steals or blocks yet';
+        case 'leader': return featureLeader(sideOf(team || 'home'), q.get('cat') || 'pts') || 'No leader yet';
+        case 'player': {
+          const n = q.get('num') || q.get('number'); if (!n) return 'num= required';
+          const sd = sideOf(team || 'home');
+          return setFeatured({ mode: 'player', side: sd, num: String(n).includes('~') ? String(n) : resolveNum(sd, n), cat: q.get('cat') || 'line' }, 'feature player');
+        }
+        case 'team': return team ? setFeatured({ mode: 'teamline', side: sideOf(team) }, 'feature team line') : setFeatured({ mode: 'team' }, 'feature team');
+        case 'text': return setFeatured({ mode: 'text', title: q.get('title') || '', headline: q.get('headline') || '', line: q.get('line') || '', line2: q.get('line2') || '' }, 'feature text');
+        case 'next': { const list = rotationList(); game.ui.rotation = ((game.ui.rotation || 0) + 1) % list.length; return setFeatured(list[game.ui.rotation], 'feature next'); }
+        case 'clear': case 'off': return setFeatured({ mode: 'clear' }, 'feature clear');
+        default: return 'Unknown feature';
+      }
+    }
+    case 'board': return setBoard(b || q.get('type') || 'off');
+    case 'lower': {
+      if (b === 'out' || b === 'off') return setFeatured({ mode: 'clear' }, 'lower out');
+      if (b === 'in' || b === 'retake') { const f = game.ui.lastFeatured; return f ? setFeatured(f, 'lower retake') : 'Nothing to retake'; }
+      return 'Use /sd/lower/out or /sd/lower/in';
+    }
+    case 'request': { const r = (game.ui.requests || [])[0]; if (!r) return 'No announcer requests'; game.ui.requests.shift(); return setFeatured({ mode: 'player', side: r.side, num: r.num, cat: r.cat || 'line' }, 'load request'); }
+    case 'undo': { const last = R.log[R.log.length - 1]; const p = game.plays.pop(); changed('undo'); return p ? `Undid: ${last ? last.desc : p.type}` : 'Nothing to undo'; }
+    case 'timeout': { addPlay({ type: 'timeout', side: sideOf(team || 'home'), kind: q.get('kind') === '30' ? '30' : 'full' }); return R.log[R.log.length - 1].desc; }
+    case 'endp': case 'period': { addPlay({ type: 'endp' }); return R.log[R.log.length - 1].desc; }
+    case 'held': case 'jump': { addPlay({ type: 'held' }); return R.log[R.log.length - 1].desc; }
+    case 'info': { game.ui.info = (q.get('text') || '').toUpperCase().slice(0, 24); changed('info'); return game.ui.info ? 'Info: ' + game.ui.info : 'Info cleared'; }
+    case 'export': { writeOutputs(); fs.writeFileSync(path.join(OUT, 'boxscore.txt'), boxScore()); return 'Exported to output folder'; }
+    default: return 'Unknown command';
+  }
+}
+
+// ---------------------------------------------------------------- HTTP
+const MIME = { '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.csv': 'text/csv; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+function send(res, code, body, type = 'application/json') { res.writeHead(code, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); }
+function body(req) { return new Promise(resolve => { let d = ''; req.on('data', c => (d += c)); req.on('end', () => { try { resolve(d ? JSON.parse(d) : {}); } catch { resolve({}); } }); }); }
+const isLocal = req => /^(::1|127\.|::ffff:127\.)/.test(String(req.socket.remoteAddress || ''));
+
+const server = http.createServer(async (req, res) => {
+  const u = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const p = decodeURIComponent(u.pathname);
+  try {
+    if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE', 'Access-Control-Allow-Headers': 'Content-Type' }); return res.end(); }
+    if (p.startsWith('/sd/')) return send(res, 200, streamDeck(p.slice(4), u.searchParams), 'text/plain; charset=utf-8');
+    if (p === '/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'Access-Control-Allow-Origin': '*' });
+      res.write(`event: state\ndata: ${JSON.stringify(payload())}\n\n`);
+      clients.add(res);
+      const ping = setInterval(() => res.write(': ping\n\n'), 15000);
+      req.on('close', () => { clearInterval(ping); clients.delete(res); });
+      return;
+    }
+    if (p === '/api/state') return send(res, 200, payload());
+    if (p === '/api/clock' && req.method === 'POST') { const b = await body(req); return send(res, 200, { ok: true, text: clockAction(b.action, b.value) }); }
+    if (p === '/api/play' && req.method === 'POST') { const b = await body(req); const pl = addPlay(b.play || b); return send(res, 200, { ok: true, id: pl.id, desc: (R.log.find(l => l.id === pl.id) || {}).desc }); }
+    if (p.startsWith('/api/play/')) {
+      const id = p.split('/')[3];
+      const idx = game.plays.findIndex(x => String(x.id) === id || (x.cid && x.cid === id));
+      if (idx < 0) return send(res, 404, { error: 'not found' });
+      if (req.method === 'PUT') { const b = await body(req); game.plays[idx] = Object.assign(b.play || b, { id: game.plays[idx].id }); changed('edit play'); return send(res, 200, { ok: true }); }
+      if (req.method === 'PATCH' || (req.method === 'POST' && u.searchParams.get('merge'))) { const b = await body(req); Object.assign(game.plays[idx], b.play || b, { id: game.plays[idx].id }); changed('update play'); return send(res, 200, { ok: true }); }
+      if (req.method === 'DELETE') { game.plays.splice(idx, 1); changed('delete play'); return send(res, 200, { ok: true }); }
+      if (req.method === 'POST') { const b = await body(req); const pl = Object.assign(b.play || b, { id: 'p' + nextId++ }); game.plays.splice(idx, 0, pl); changed('insert play'); return send(res, 200, { ok: true, id: pl.id }); }
+    }
+    if (p === '/api/checkupdate') { if (Date.now() - lastAsk > 60000) { lastAsk = Date.now(); await checkLatestNow(); } return send(res, 200, { current: VERSION, latest: latestVersion }); }
+    if (p === '/api/update-now' && req.method === 'POST') {
+      if (!LAUNCHER || !isLocal(req)) return send(res, 403, { error: 'Only the broadcast computer can update ' + APP });
+      const cp = require('child_process');
+      const userApp = process.platform === 'win32' ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Courtside Stat Desk', 'app') : path.join(os.homedir(), 'Library', 'Application Support', 'Courtside Stat Desk', 'app');
+      const resFile = path.join(DATA, 'update_result.txt');
+      try { fs.rmSync(resFile, { force: true }); } catch {}
+      cp.execFile(process.execPath, [path.join(ROOT, 'update.js'), ROOT, userApp, resFile], { timeout: 90000 }, (err, stdout, stderr) => {
+        let dir = ''; try { dir = fs.readFileSync(resFile, 'utf8').trim(); } catch {}
+        if (!dir || !fs.existsSync(path.join(dir, 'server.js'))) return send(res, 500, { error: 'Update failed: ' + String(stderr || err || '').slice(-300) });
+        const newV = String((readJSON(path.join(dir, 'version.json'), {}) || {}).version || '');
+        if (!newV || newV === VERSION) return send(res, 200, { ok: false, message: 'Already on the newest version (' + VERSION + ')' });
+        send(res, 200, { ok: true, version: newV });
+        try { save(); } catch {}
+        let started = false;
+        const start = () => { if (started) return; started = true; const child = cp.spawn(process.execPath, ['server.js'], { cwd: dir, env: process.env, detached: true, stdio: 'ignore', windowsHide: true }); child.unref(); setTimeout(() => process.exit(0), 300); };
+        setTimeout(() => { for (const c of clients) { try { c.end(); } catch {} } clients.clear(); server.close(start); if (server.closeAllConnections) server.closeAllConnections(); setTimeout(start, 2000); }, 300);
+      });
+      return;
+    }
+    if (p === '/api/quit' && req.method === 'POST') {
+      if (!isLocal(req)) return send(res, 403, { error: 'Only the broadcast computer can quit ' + APP });
+      send(res, 200, { ok: true }); try { save(); } catch {} console.log('Quit from the app'); setTimeout(() => process.exit(0), 300); return;
+    }
+    if (p === '/api/undo' && req.method === 'POST') { game.plays.pop(); changed('undo'); return send(res, 200, { ok: true }); }
+    if (p === '/api/feature' && req.method === 'POST') { const b = await body(req); return send(res, 200, { ok: true, text: setFeatured(b, 'feature (app)') }); }
+    if (p === '/api/board' && req.method === 'POST') { const b = await body(req); return send(res, 200, { ok: true, text: setBoard(b.board) }); }
+    if (p === '/api/info' && req.method === 'POST') { const b = await body(req); game.ui.info = String(b.text || '').toUpperCase().slice(0, 24); changed('info'); return send(res, 200, { ok: true }); }
+    if (p === '/api/request' && req.method === 'POST') {
+      const b = await body(req);
+      const side = b.side === 'away' ? 'away' : 'home';
+      const r = rosterEntry(side, b.num);
+      game.ui.requests = (game.ui.requests || []).filter(x => !(x.side === side && String(x.num) === String(b.num)));
+      game.ui.requests.push({ id: 'r' + Date.now(), side, num: String(b.num), cat: b.cat || 'line', from: b.from || 'Booth', label: `${cap(game.teams[side].abbr)} #${E.dn(b.num)} ${r.name || ''}`.trim(), at: Date.now() });
+      game.ui.requests = game.ui.requests.slice(-8);
+      changed('announcer request');
+      return send(res, 200, { ok: true });
+    }
+    if (p.startsWith('/api/request/') && (req.method === 'DELETE' || req.method === 'POST')) {
+      const id = p.split('/')[3];
+      const r = (game.ui.requests || []).find(x => x.id === id);
+      game.ui.requests = (game.ui.requests || []).filter(x => x.id !== id);
+      if (r && req.method === 'POST') return send(res, 200, { ok: true, text: setFeatured({ mode: 'player', side: r.side, num: r.num, cat: r.cat }, 'load request') });
+      changed('dismiss request');
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/playernote' && req.method === 'POST') {
+      const b = await body(req);
+      const side = b.side === 'away' ? 'away' : 'home';
+      const ros = game.teams[side].roster || (game.teams[side].roster = []);
+      let r = ros.find(x => E.pidOf(x) === String(b.num));
+      if (!r) { r = { num: E.dn(b.num), id: String(b.num), name: '', pos: '' }; ros.push(r); }
+      r.note = String(b.note || '');
+      changed('player note');
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/notes' && req.method === 'POST') { const b = await body(req); game.ui.notes = Object.assign(game.ui.notes || {}, b); changed('notes'); return send(res, 200, { ok: true }); }
+    if (p === '/api/setup' && req.method === 'POST') {
+      const b = await body(req);
+      if (b.teams) for (const side of ['home', 'away']) { const old = JSON.parse(JSON.stringify(game.teams[side])); game.teams[side] = Object.assign(game.teams[side], b.teams[side] || {}); E.assignIds(game.teams[side], old); }
+      if (b.config) {
+        const oldLen = game.config.plen;
+        game.config = Object.assign(game.config, b.config);
+        // a fresh game with the clock untouched follows a new period length
+        if (!game.plays.length && !game.ui.clock.running && Math.abs(game.ui.clock.left - oldLen * 60) < 0.5) clockSet(game.config.plen * 60, false);
+      }
+      scanAssets();
+      changed('setup');
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/newgame' && req.method === 'POST') {
+      const b = await body(req);
+      if (game.plays.length) {
+        const fname = (new Date().toISOString().slice(0, 10) + '_' + game.teams.away.abbr + '_at_' + game.teams.home.abbr + '_' + Date.now()).replace(/[^A-Za-z0-9_-]/g, '_') + '.json';
+        fs.writeFileSync(path.join(GAMES, fname), JSON.stringify(game, null, 1));
+      }
+      const keepTeams = b.keepTeams !== false ? JSON.parse(JSON.stringify(game.teams)) : null;
+      const keepCfg = Object.assign({}, game.config);
+      game = defaultGame();
+      if (keepTeams) game.teams = keepTeams;
+      game.config = Object.assign(game.config, keepCfg, b.config || {});
+      clockSet(game.config.plen * 60, false);
+      nextId = 1;
+      changed('new game');
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/import' && req.method === 'POST') { const b = await body(req); if (b.plays && b.teams) { game = Object.assign(defaultGame(), b); game.config = Object.assign({}, DEFAULT_CONFIG, game.config || {}); game.ui = Object.assign(DEFAULT_UI(), game.ui || {}); game.ui.clock.running = false; for (const side of ['home', 'away']) E.assignIds(game.teams[side]); nextId = game.plays.length + 1000; changed('import'); return send(res, 200, { ok: true }); } return send(res, 400, { error: 'not a Courtside game file' }); }
+    if (p === '/api/games') return send(res, 200, fs.readdirSync(GAMES).filter(f => f.endsWith('.json') && f !== 'current.json'));
+    if (p === '/export/boxscore.txt') return send(res, 200, boxScore(), 'text/plain; charset=utf-8');
+    if (p === '/export/boxscore.csv') { res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${game.teams.away.abbr}_at_${game.teams.home.abbr}_boxscore.csv"` }); return res.end(boxScoreCSV()); }
+    if (p === '/export/game.json') { res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="${game.teams.away.abbr}_at_${game.teams.home.abbr}.courtside.json"` }); return res.end(JSON.stringify(game, null, 1)); }
+    if (p.startsWith('/data/')) {
+      const f = path.join(OUT, path.basename(p));
+      if (!fs.existsSync(f)) return send(res, 404, 'not found', 'text/plain');
+      return send(res, 200, fs.readFileSync(f), MIME[path.extname(f)] || 'application/octet-stream');
+    }
+    if (p.startsWith('/assets/')) {
+      const fp = path.join(ASSETS, path.normalize(p.slice(8)).replace(/^(\.\.[/\\])+/, ''));
+      if (fp.startsWith(ASSETS) && fs.existsSync(fp) && fs.statSync(fp).isFile()) return send(res, 200, fs.readFileSync(fp), MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream');
+      return send(res, 404, 'not found', 'text/plain');
+    }
+    const PAGES = { '/': '/index.html', '/deck': '/deck.html', '/announcer': '/announcer.html', '/booth': '/announcer.html', '/gfx': '/gfx.html' };
+    const file = PAGES[p] || p;
+    const fp = path.join(ROOT, 'public', path.normalize(file).replace(/^(\.\.[/\\])+/, ''));
+    if (fp.startsWith(path.join(ROOT, 'public')) && fs.existsSync(fp) && fs.statSync(fp).isFile()) return send(res, 200, fs.readFileSync(fp), MIME[path.extname(fp)] || 'application/octet-stream');
+    send(res, 404, 'Not found', 'text/plain');
+  } catch (e) {
+    console.error(e);
+    send(res, 500, { error: e.message });
+  }
+});
+
+if (require.main === module) {
+  checkLatestNow = async () => {
+    for (const [url, headers] of [[`https://api.github.com/repos/${REPO}/contents/app/version.json?ref=main`, { Accept: 'application/vnd.github.raw', 'User-Agent': 'CourtsideStatDesk' }],
+                                  [`https://raw.githubusercontent.com/${REPO}/main/app/version.json`, { 'Cache-Control': 'no-cache' }]]) {
+      try { const r = await fetch(url, { signal: AbortSignal.timeout(5000), headers }); if (!r.ok) continue; const v = String((await r.json()).version || ''); if (v) { if (v !== latestVersion) { latestVersion = v; broadcast('state', payload()); } return; } } catch {}
+    }
+  };
+  setTimeout(checkLatestNow, 1500).unref(); setInterval(checkLatestNow, 5 * 60 * 1000).unref();
+  game.ui.clock.running = false; // never resume a running clock after a restart
+  game.ui.clock.left = Math.max(0, game.ui.clock.left);
+  ensureClockTimer();
+  let listenTries = 0;
+  server.on('error', e => { if (e.code === 'EADDRINUSE' && listenTries++ < 40) setTimeout(() => server.listen(PORT, '0.0.0.0'), 250); else { console.error(e.message); process.exit(1); } });
+  server.listen(PORT, '0.0.0.0', () => {
+    writeOutputs();
+    if (VERSION) console.log('\n  ' + APP + ' ' + VERSION + (updatedFrom ? ' (updated from ' + updatedFrom + ')' : ''));
+    console.log('\n  ' + APP + ' is running.');
+    const lan = addresses().filter(a => !/localhost/.test(a));
+    console.log(`   On this computer:  ${addresses()[0]}/   (press Share for QR codes)`);
+    for (const a of lan) console.log(`   iPad stats entry:  ${a}/\n   Announcer booth:   ${a}/booth`);
+    if (!lan.length) console.log('   (Not on a network yet: join the gym Wi-Fi so the iPad and announcers can connect.)');
+    console.log(`   Stream Deck: ${addresses()[0]}/deck   (button URLs)`);
+    console.log(`   NewBlue output folder: ${OUT}\n`);
+  });
+}
+
+module.exports = { server, streamDeck, addPlay, clockAction, boxScore, boxScoreCSV, featuredData, scorebug, payload, writeOutputs, talkingPoints, _game: () => game, _R: () => R };

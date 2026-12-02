@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Courtside Stat Desk — Graphics</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="icon" href="data:,">
+<style>
+/* Same broadcast look as StatWoman: slanted plates with a light edge, heavy italic condensed type,
+   gold for the period, team-coloured plates with the logo, red diagonal hash stripes. */
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;color:#fff;font-family:'Barlow Condensed','Arial Narrow',Impact,sans-serif}
+:root{--gold:#EAAA00;--gold2:#c98d00;--edge:rgba(255,255,255,.42);--sk:-14deg}
+.it{font-style:italic;font-weight:800;text-transform:uppercase;letter-spacing:.01em}
+.plate{position:relative;transform:skewX(var(--sk));border:2px solid var(--edge);box-shadow:0 8px 22px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.28);overflow:hidden}
+.plate>.in{transform:skewX(calc(var(--sk) * -1));height:100%;display:flex;align-items:center;position:relative}
+.navy{background:linear-gradient(180deg,#24335f 0%,#16203f 55%,#111934 100%)}
+.goldp{background:linear-gradient(180deg,#ffc83d 0%,var(--gold) 45%,var(--gold2) 100%);color:#121a33;border-color:rgba(255,255,255,.6)}
+
+/* ================= SCOREBUG ================= */
+#bug{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);display:flex;gap:12px;align-items:flex-start;transition:opacity .4s,transform .5s cubic-bezier(.2,.8,.2,1)}
+#bug.top{bottom:auto;top:40px}
+#bug.hide{opacity:0;transform:translateX(-50%) translateY(26px)}
+.tp{display:flex;flex-direction:column;align-items:center}
+.tp .plate{width:372px;height:68px}
+.tp .lg{position:absolute;left:14px;top:50%;transform:translateY(-50%);height:62px;width:96px;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(0,0,0,.55))}
+.tp .lgph{position:absolute;left:6px;font-size:58px;opacity:.28}
+.tp .sc{position:absolute;left:112px;width:74px;text-align:center;font-size:58px;line-height:1;text-shadow:0 2px 6px rgba(0,0,0,.45)}
+.tp .nm{position:absolute;left:196px;right:14px;font-size:32px;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:clip;text-shadow:0 2px 4px rgba(0,0,0,.4)}
+.tp .sc.flash{animation:flash 1.4s ease}
+@keyframes flash{0%{color:var(--gold);transform:scale(1.25)}100%{color:#fff;transform:scale(1)}}
+.tp .pos{position:absolute;left:0;right:0;bottom:0;height:5px;background:var(--gold);transform:scaleX(0);transform-origin:left;transition:transform .35s}
+.tp.has .pos{transform:scaleX(1)}
+.sub{display:flex;gap:10px;align-items:center;margin-top:6px;margin-left:-30px;height:28px;padding:0 12px;background:rgba(10,14,30,.78);transform:skewX(var(--sk));border:1px solid rgba(255,255,255,.18)}
+.sub>*{transform:skewX(14deg)}
+.pips{display:flex;gap:5px}
+.pips i{width:26px;height:9px;transform:skewX(var(--sk));border:1.5px solid rgba(255,255,255,.75);box-shadow:0 2px 5px rgba(0,0,0,.4)}
+.pips i.u{background:transparent!important;border-color:rgba(255,255,255,.3)}
+.fl{font-size:21px;font-style:italic;font-weight:700;letter-spacing:.06em;text-shadow:0 2px 4px rgba(0,0,0,.6)}
+.bon{font-size:19px;font-style:italic;font-weight:800;letter-spacing:.06em;padding:0 10px;background:var(--gold);color:#121a33;transform:skewX(var(--sk))}
+.bon span{display:inline-block;transform:skewX(14deg)}
+.mid{display:flex;flex-direction:column;align-items:center}
+.mid .plate{width:250px;height:68px}
+.mid .in{justify-content:center;gap:16px}
+.mid .clk{font-size:46px;line-height:1;min-width:110px;text-align:center}
+.mid .q{font-size:36px;color:var(--gold);line-height:1}
+.info{margin-top:6px;height:30px;overflow:hidden}
+.info .plate{height:30px;padding:0 18px;transform-origin:top;transition:transform .35s}
+.info .plate .in{font-size:22px;letter-spacing:.08em}
+.info.off .plate{transform:skewX(var(--sk)) scaleY(0)}
+.arr{font-size:20px;color:var(--gold);line-height:1;width:20px;text-align:center}
+
+/* ================= LOWER THIRD ================= */
+#l3{position:absolute;left:110px;bottom:176px;width:1260px;height:190px;transition:opacity .3s;--tc:#1f3a93;--tc2:#d3202f}
+#l3 .numb{position:absolute;left:0;top:0;width:210px;height:190px;clip-path:inset(0 100% 0 0);transition:clip-path .45s cubic-bezier(.7,0,.2,1) .05s}
+#l3 .numb .plate{width:100%;height:100%;background:linear-gradient(160deg,color-mix(in srgb,var(--tc) 70%,#fff) 0%,var(--tc) 60%,color-mix(in srgb,var(--tc) 70%,#000) 100%)}
+#l3 .numb .plate::before{content:"";position:absolute;inset:0;opacity:.55;background-image:repeating-linear-gradient(-62deg,var(--tc2) 0 7px,transparent 7px 18px);mask-image:linear-gradient(180deg,#000 0 22%,transparent 22% 80%,#000 80%)}
+#l3 .numb .n{font-size:168px;line-height:1;color:color-mix(in srgb,var(--tc) 55%,#fff);-webkit-text-stroke:3px rgba(255,255,255,.9);text-shadow:0 6px 16px rgba(0,0,0,.35);width:100%;text-align:center;margin-left:-6px}
+#l3 .numb img.ph{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#l3 .numb img.lg{position:absolute;right:10px;bottom:8px;width:54px;height:54px;object-fit:contain;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+#l3 .body{position:absolute;left:226px;top:0;right:0;height:190px;clip-path:inset(0 100% 0 0);transition:clip-path .6s cubic-bezier(.7,0,.2,1) .18s}
+#l3 .top{position:absolute;left:0;right:0;top:0;height:132px}
+#l3 .top .plate{height:100%}
+#l3 .top .in{padding:0 26px 0 30px;gap:22px}
+#l3 .nm{min-width:0;flex:1}
+#l3 .r1{display:flex;align-items:center;gap:14px}
+#l3 .hl{font-size:22px;color:var(--gold);letter-spacing:.1em}
+#l3 .first{display:inline-block;margin:0;padding:0 14px;font-size:27px;background:var(--tc);transform:skewX(var(--sk));border:1px solid rgba(255,255,255,.35)}
+#l3 .first span{display:inline-block;transform:skewX(14deg)}
+#l3 .last{font-size:66px;line-height:.95;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 3px 8px rgba(0,0,0,.4)}
+#l3 .bio{font-size:21px;font-weight:600;font-style:italic;color:#c9d4ee;text-transform:uppercase;line-height:1.1}
+#l3 .boxes{display:flex;gap:8px}
+#l3 .bx{width:104px;height:96px;transform:skewX(var(--sk));background:linear-gradient(180deg,#2a3a6c,#17213f);border:1.5px solid var(--edge);border-top:5px solid var(--gold);display:flex;flex-direction:column;align-items:center;justify-content:center}
+#l3 .bx>*{transform:skewX(14deg)}
+#l3 .bx b{font-size:46px;line-height:1;font-style:italic;font-weight:800}
+#l3 .bx span{font-size:17px;color:var(--gold);font-style:italic;font-weight:700;letter-spacing:.08em;margin-top:4px}
+#l3 .bot{position:absolute;left:-18px;right:24px;bottom:0;height:46px}
+#l3 .bot .plate{height:100%;background:linear-gradient(180deg,color-mix(in srgb,var(--tc) 80%,#fff),var(--tc) 60%,color-mix(in srgb,var(--tc) 75%,#000))}
+#l3 .bot .in{padding:0 26px;gap:16px;font-size:28px;white-space:nowrap;overflow:hidden}
+#l3 .bot .team{color:var(--gold);font-size:24px;letter-spacing:.08em}
+#l3.on .numb,#l3.on .body{clip-path:inset(-30px -30px -30px -30px)}
+#l3.out .numb{transition-delay:.25s}#l3.out .body{transition-delay:0s}
+#l3.text .numb{display:none}#l3.text .body{left:0}
+
+/* ================= FULL-SCREEN BOARD ================= */
+#board{position:absolute;left:50%;top:45%;width:1400px;transform:translate(-50%,-50%) scale(.96);opacity:0;transition:opacity .4s,transform .5s cubic-bezier(.2,.8,.2,1)}
+#board.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.bh{display:grid;grid-template-columns:1fr 330px 1fr;gap:14px;height:118px}
+.bh .plate{height:118px}
+.bh .t .in{padding:0 34px 0 172px;justify-content:space-between;gap:24px}
+.bh .t.r .in{flex-direction:row-reverse;padding:0 172px 0 34px}
+.bh .t img{position:absolute;left:-14px;top:50%;transform:translateY(-50%);width:170px;height:170px;object-fit:contain;opacity:.42}
+.bh .t.r img{left:auto;right:-8px}
+.bh .t .nm{font-size:44px;line-height:.95;max-width:300px}
+.bh .t .s{font-size:96px;line-height:1;text-shadow:0 4px 10px rgba(0,0,0,.4)}
+.bh .c .in{flex-direction:column;justify-content:center}
+.bh .c b{font-size:44px;line-height:1;color:var(--gold)}
+.bh .c span{font-size:24px;margin-top:4px;opacity:.85}
+.bb{margin-top:14px;position:relative}
+.bb>.plate{transform:none;border-radius:2px;background:linear-gradient(180deg,rgba(29,42,82,.96),rgba(14,20,40,.97));padding:14px 46px 22px}
+.bb>.plate::before{content:"";position:absolute;left:0;right:0;top:0;height:16px;background-image:repeating-linear-gradient(-62deg,#d3202f 0 7px,transparent 7px 18px);opacity:.85}
+.row{display:grid;grid-template-columns:1fr 380px 1fr;align-items:center;height:58px;border-bottom:1px solid rgba(255,255,255,.08);opacity:0;transform:translateX(-14px);animation:rowIn .45s forwards}
+.row .v{font-size:44px;text-align:center;font-style:italic;font-weight:800}
+.row .lab{font-size:26px;letter-spacing:.1em;color:var(--gold);text-align:center;font-style:italic;font-weight:700;text-transform:uppercase}
+.row .v.l{color:#8f9bbb}
+@keyframes rowIn{to{opacity:1;transform:none}}
+.ldr{display:grid;grid-template-columns:1fr 1fr;gap:34px;padding-top:12px}
+.lp{display:flex;align-items:center;gap:18px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.08);opacity:0;animation:rowIn .45s forwards}
+.lp .n{width:74px;height:64px;flex:none;display:flex;align-items:center;justify-content:center;font-size:42px;font-style:italic;font-weight:800;position:relative;overflow:hidden;transform:skewX(var(--sk));border:1.5px solid var(--edge)}
+.lp .n>*{transform:skewX(14deg)}
+.lp .n img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lp .cat{font-size:19px;letter-spacing:.14em;color:var(--gold);font-style:italic;font-weight:700;text-transform:uppercase}
+.lp .who{font-size:32px;line-height:1.02;font-style:italic;font-weight:800;text-transform:uppercase}
+.lp .ln{font-size:23px;font-weight:600;font-style:italic;color:#d9e1f2;text-transform:uppercase}
+.lp .big{margin-left:auto;font-size:54px;font-style:italic;font-weight:800;color:#fff}
+table.bx{width:100%;border-collapse:collapse;font-style:italic;text-transform:uppercase}
+table.bx th{font-size:22px;color:var(--gold);letter-spacing:.08em;font-weight:700;padding:6px 8px;text-align:center}
+table.bx td{font-size:27px;font-weight:700;padding:3px 8px;text-align:center;border-bottom:1px solid rgba(255,255,255,.08)}
+table.bx td:first-child,table.bx th:first-child{text-align:left}
+table.bx tr.on td:first-child{color:var(--gold)}
+table.bx tr.tot td{border-top:3px solid rgba(255,255,255,.35);font-weight:800}
+table.bx tr{opacity:0;animation:rowIn .45s forwards}
+.lsc td{font-size:52px}
+.court2{display:grid;grid-template-columns:1fr 1fr;gap:40px;padding-top:10px}
+.court2 .cap{text-align:center;font-size:30px;font-style:italic;font-weight:800;text-transform:uppercase;margin-bottom:6px}
+.court2 svg{width:100%;height:auto;display:block}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="board"></div>
+  <div id="l3"></div>
+  <div id="bug" class="hide"></div>
+</div>
+<script>
+const Q = new URLSearchParams(location.search);
+const ONLY = (Q.get('only') || 'scorebug,lower,board').split(',');
+const AUTOHIDE = Number(Q.get('autohide') || 0);
+if (Q.get('bg')) document.body.style.background = Q.get('bg').match(/^[0-9a-f]{6}$/i) ? '#' + Q.get('bg') : Q.get('bg');
+if (Q.get('pos') === 'top') document.getElementById('bug').classList.add('top');
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function fit() { const k = Math.min(innerWidth / 1920, innerHeight / 1080); $('#stage').style.transform = `scale(${k})`; $('#stage').style.left = (innerWidth - 1920 * k) / 2 + 'px'; $('#stage').style.top = (innerHeight - 1080 * k) / 2 + 'px'; }
+addEventListener('resize', fit); fit();
+
+let D = null, recv = 0, lastScore = null, lastFeatSeq = null, lastBoard = null, lastBoardSeq = null, l3Timer = null;
+const T = s => D.game.teams[s];
+const col = s => T(s).color || (s === 'home' ? '#1f3a93' : '#5a1a33');
+const col2 = s => { const c = T(s).color2; return c && c.toLowerCase() !== '#ffffff' ? c : '#d3202f'; };
+const ab = s => esc((T(s).abbr || s).toUpperCase());
+const shortName = s => esc(String(T(s).short || T(s).abbr || T(s).name || s).toUpperCase());
+const tplate = c => `background:linear-gradient(180deg,color-mix(in srgb,${c} 78%,#fff) 0%,${c} 48%,color-mix(in srgb,${c} 72%,#000) 100%)`;
+const plate = (cls, style, inner) => `<div class="plate ${cls}" style="${style || ''}"><div class="in">${inner}</div></div>`;
+const dn = id => String(id ?? '').split('~')[0];
+const fmtC = sec => { if (sec < 60 && sec > 0) return (Math.floor(sec * 10) / 10).toFixed(1); const v = Math.ceil(sec - 1e-6); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; };
+const liveLeft = () => D.clock.running ? Math.max(0, D.clock.left - (Date.now() - recv) / 1000) : D.clock.left;
+const pct = (m, a) => a ? Math.round(100 * m / a) + '%' : '—';
+const lastOf = (s, id) => { const r = (T(s).roster || []).find(x => String(x.id || x.num) === String(id)); const p = (r && r.name || '').trim().split(/\s+/); return p[p.length - 1] || ''; };
+
+// ---------- scorebug
+function renderBug() {
+  if (!ONLY.includes('scorebug')) return;
+  const sb = D.scorebug, st = D.state, nTO = D.game.config.toTotal || 5;
+  const team = s => `<div class="tp ${sb[s + '_poss'] ? 'has' : ''}">
+      ${plate('it', tplate(col(s)), `${D.logos[s] ? `<img class="lg" src="${D.logos[s]}">` : `<span class="lgph">${ab(s)}</span>`}<span class="sc" id="sc-${s}">${st.score[s]}</span><span class="nm">${shortName(s)}</span><div class="pos"></div>`)}
+      <div class="sub"><div class="pips">${Array.from({ length: Math.max(nTO, st.to[s]) }, (_, i) => `<i class="${i < st.to[s] ? '' : 'u'}" style="background:${col(s)}"></i>`).join('')}</div>
+      <span class="fl">FOULS ${D.team[s].foulsNow}</span>${st.bonus[s] ? `<span class="bon"><span>${esc(st.bonus[s])}</span></span>` : ''}</div></div>`;
+  const info = sb.info || (Q.get('runs') !== '0' ? sb.run : '');
+  $('#bug').innerHTML = `${team('away')}
+    <div class="mid">${plate('navy it', '', `<span class="arr">${st.arrow === 'away' && !st.final ? '◀' : ''}</span><span class="q">${esc(sb.period)}</span><span class="clk" id="clk">${st.final ? '' : fmtC(liveLeft())}</span><span class="arr">${st.arrow === 'home' && !st.final ? '▶' : ''}</span>`)}
+      <div class="info ${info ? '' : 'off'}">${plate('goldp it', '', esc(info || ''))}</div></div>
+    ${team('home')}`;
+  $('#bug').classList.remove('hide');
+  const now = st.score.home + '-' + st.score.away;
+  if (lastScore && lastScore !== now) { const [h, a] = lastScore.split('-').map(Number); if (st.score.home !== h) $('#sc-home').classList.add('flash'); if (st.score.away !== a) $('#sc-away').classList.add('flash'); }
+  lastScore = now;
+}
+setInterval(() => { if (D && !D.state.final && $('#clk')) $('#clk').textContent = fmtC(liveLeft()); }, 100);
+
+// ---------- lower third
+function renderL3() {
+  if (!ONLY.includes('lower')) return;
+  const f = D.featured, el = $('#l3');
+  if (f.seq === lastFeatSeq) { if (f.show && el.classList.contains('on')) fillL3(f, true); return; }
+  lastFeatSeq = f.seq;
+  clearTimeout(l3Timer);
+  const showNew = () => {
+    if (!f.show) return;
+    fillL3(f);
+    requestAnimationFrame(() => requestAnimationFrame(() => { el.classList.remove('out'); el.classList.add('on'); }));
+    if (AUTOHIDE) l3Timer = setTimeout(() => { el.classList.add('out'); el.classList.remove('on'); }, AUTOHIDE * 1000);
+  };
+  if (el.classList.contains('on')) { el.classList.add('out'); el.classList.remove('on'); setTimeout(showNew, 700); } else showNew();
+}
+const fsz = v => { const n = String(v ?? '').length; return n > 6 ? 24 : n > 4 ? 32 : n > 3 ? 38 : 46; };
+function fillL3(f, valuesOnly) {
+  const el = $('#l3');
+  if (valuesOnly) {
+    el.querySelectorAll('.bx').forEach((b, i) => { const v = f['value' + (i + 1)]; b.querySelector('b').textContent = v; b.querySelector('b').style.fontSize = fsz(v) + 'px'; b.querySelector('span').textContent = f['label' + (i + 1)]; });
+    const bt = el.querySelector('.bot .ln'); if (bt) bt.textContent = f.line;
+    return;
+  }
+  const side = f.team === 'home' || f.team === 'away' ? f.team : null;
+  el.style.setProperty('--tc', f.color || (side ? col(side) : '#1f3a93'));
+  el.style.setProperty('--tc2', side ? col2(side) : '#d3202f');
+  el.classList.toggle('text', f.mode !== 'player');
+  const named = f.name && !String(f.name).startsWith('#');
+  const first = named ? (f.first || '') : '';
+  const last = f.mode === 'player' ? (named ? (f.last || f.name) : `${f.team_abbr || ''} #${f.number}`) : f.title || '';
+  const boxes = [1, 2, 3, 4].filter(i => f['label' + i]).map(i => `<div class="bx"><b style="font-size:${fsz(f['value' + i])}px">${esc(f['value' + i])}</b><span>${esc(f['label' + i])}</span></div>`).join('');
+  el.innerHTML = `<div class="numb">${plate('', '', f.photo_url ? `<img class="ph" src="${f.photo_url}">` : `<span class="n it">${esc(f.number)}</span>`)}${f.logo_url ? `<img class="lg" src="${f.logo_url}">` : ''}</div>
+    <div class="body">
+      <div class="top">${plate('navy', '', `<div class="nm"><div class="r1"><div class="hl it">${esc(f.headline)}</div>${first ? `<div class="first it"><span>${esc(first)}</span></div>` : ''}</div><div class="last it">${esc(last)}</div>${f.bio ? `<div class="bio">${esc(f.bio)}</div>` : ''}</div><div class="boxes">${boxes}</div>`)}</div>
+      <div class="bot">${plate('it', '', `<span class="team">${esc(f.team_abbr || '')}</span><span class="ln">${esc(f.line)}</span>`)}</div>
+    </div>`;
+}
+
+// ---------- full-screen boards
+function boardHead(center, sub) {
+  const st = D.state;
+  const t = (s, r) => plate(`t it ${r ? 'r' : ''}`, tplate(col(s)), `${D.logos[s] ? `<img src="${D.logos[s]}">` : ''}<div class="nm">${esc(T(s).name)}</div><div class="s">${st.score[s]}</div>`);
+  return `<div class="bh"><div class="t">${t('away')}</div><div class="c">${plate('navy it', '', `<b>${center}</b><span>${sub}</span>`)}</div><div class="t r">${t('home', 1)}</div></div>`;
+}
+const body = html => `<div class="bb"><div class="plate">${html}</div></div>`;
+function renderBoard() {
+  if (!ONLY.includes('board')) return;
+  const b = D.game.ui.board || 'off', seq = D.game.ui.boardSeq || 0, el = $('#board');
+  if (b === 'off') { el.classList.remove('on'); lastBoard = 'off'; return; }
+  const changed = b !== lastBoard || seq !== lastBoardSeq;
+  const fill = () => { el.innerHTML = boardHTML(b); };
+  if (changed) {
+    const wasOn = el.classList.contains('on'); lastBoard = b; lastBoardSeq = seq;
+    if (wasOn) { el.classList.remove('on'); setTimeout(() => { fill(); el.classList.add('on'); }, 420); } else { fill(); requestAnimationFrame(() => el.classList.add('on')); }
+  } else { fill(); el.querySelectorAll('.row,.lp,tr').forEach(x => { x.style.animation = 'none'; x.style.opacity = 1; x.style.transform = 'none'; }); }
+}
+function courtSVG(side) {
+  const shots = (D.shots || []).filter(s => s.side === side);
+  const c = col(side);
+  return `<svg viewBox="0 0 500 470"><rect x="0" y="0" width="500" height="470" fill="rgba(201,138,75,.92)"/>
+    <g fill="none" stroke="#fff" stroke-width="4"><rect x="2" y="2" width="496" height="466"/><rect x="190" y="2" width="120" height="188" fill="rgba(255,255,255,.12)"/><circle cx="250" cy="190" r="60"/><path d="M53 2 V141 A197.5 197.5 0 0 0 447 141 V2"/><circle cx="250" cy="52" r="8" stroke="#ff5a1f"/></g>
+    ${shots.map(s => s.made ? `<circle cx="${s.x}" cy="${s.y}" r="11" fill="${c}" stroke="#fff" stroke-width="3"/>` : `<g stroke="#121a33" stroke-width="5"><line x1="${s.x - 9}" y1="${s.y - 9}" x2="${s.x + 9}" y2="${s.y + 9}"/><line x1="${s.x + 9}" y1="${s.y - 9}" x2="${s.x - 9}" y2="${s.y + 9}"/></g>`).join('')}</svg>`;
+}
+function boxTable(s) {
+  const P = D.players[s], t = D.team[s], oc = D.state.onCourt[s];
+  const ids = Object.keys(P).filter(id => P[id].secs > 0 || P[id].pts || P[id].fga || P[id].reb).sort((a, b) => (P[b].starter - P[a].starter) || (P[b].pts - P[a].pts));
+  const mm = v => { const r = Math.round(v); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`; };
+  return `<table class="bx"><tr><th>${ab(s)}</th><th>MIN</th><th>PTS</th><th>FG</th><th>3PT</th><th>FT</th><th>REB</th><th>AST</th><th>STL</th><th>PF</th></tr>` +
+    ids.slice(0, 11).map((id, i) => { const p = P[id]; return `<tr class="${oc.includes(id) ? 'on' : ''}" style="animation-delay:${.05 * i + .25}s"><td>#${esc(dn(id))} ${esc(lastOf(s, id))}</td><td>${mm(p.secs)}</td><td>${p.pts}</td><td>${p.fgm}-${p.fga}</td><td>${p.p3m}-${p.p3a}</td><td>${p.ftm}-${p.fta}</td><td>${p.reb}</td><td>${p.ast}</td><td>${p.stl}</td><td>${p.pf}</td></tr>`; }).join('') +
+    `<tr class="tot" style="animation-delay:.8s"><td>Totals</td><td></td><td>${t.pts}</td><td>${t.fgm}-${t.fga}</td><td>${t.p3m}-${t.p3a}</td><td>${t.ftm}-${t.fta}</td><td>${t.reb}</td><td>${t.ast}</td><td>${t.stl}</td><td>${t.pf}</td></tr></table>`;
+}
+function boardHTML(b) {
+  const tm = D.team, st = D.state, sb = D.scorebug;
+  const sub = st.final ? 'Final' : `${sb.period} ${fmtC(liveLeft())}`;
+  if (b === 'team') {
+    const rows = [['Field goals', t => `${t.fgm}-${t.fga}`, t => t.fga ? t.fgm / t.fga : 0], ['FG %', t => pct(t.fgm, t.fga), t => t.fga ? t.fgm / t.fga : 0], ['3-pointers', t => `${t.p3m}-${t.p3a}`, t => t.p3m], ['Free throws', t => `${t.ftm}-${t.fta}`, t => t.ftm], ['Rebounds', t => t.reb, t => t.reb], ['Assists', t => t.ast, t => t.ast], ['Turnovers', t => t.to, t => -t.to], ['Points off TO', t => t.offTO, t => t.offTO], ['Bench points', t => t.bench, t => t.bench]];
+    return boardHead('Team stats', sub) + body(rows.map(([l, f, cmp], i) => { const a = cmp(tm.away), h = cmp(tm.home); return `<div class="row" style="animation-delay:${.06 * i + .25}s"><div class="v ${a < h ? 'l' : ''}">${esc(f(tm.away))}</div><div class="lab">${l}</div><div class="v ${h < a ? 'l' : ''}">${esc(f(tm.home))}</div></div>`; }).join(''));
+  }
+  if (b === 'leaders') {
+    const L = D.leaders, CAT = { pts: 'Points', reb: 'Rebounds', ast: 'Assists', p3m: '3-pointers' };
+    const colm = s => `<div>` + ['pts', 'reb', 'ast', 'p3m'].map((c, i) => {
+      const num = L[`${s}_${c}_number`]; if (!num) return '';
+      const ph = (D.photos[s] || {})[L[`${s}_${c}_id`]]; const nm = String(L[`${s}_${c}_name`] || '');
+      return `<div class="lp" style="animation-delay:${.09 * i + .3}s"><div class="n" style="${tplate(col(s))}">${ph ? `<img src="${ph}">` : `<span>${esc(num)}</span>`}</div><div><div class="cat">${CAT[c]}</div><div class="who">${nm.startsWith('#') ? esc(nm) : `#${esc(num)} ${esc(nm)}`}</div><div class="ln">${esc(L[`${s}_${c}_line`])}</div></div><div class="big">${esc(L[`${s}_${c}_value`])}</div></div>`;
+    }).join('') + '</div>';
+    return boardHead('Game leaders', sub) + body(`<div class="ldr">${colm('away')}${colm('home')}</div>`);
+  }
+  if (b === 'linescore') {
+    const np = D.game.config.periods || 4, n = tm.home.per.length;
+    const hd = Array.from({ length: n }, (_, k) => `<th>${k < np ? (np === 2 ? ['1ST', '2ND'][k] : ['1ST', '2ND', '3RD', '4TH'][k]) : 'OT' + (k - np + 1 > 1 ? k - np + 1 : '')}</th>`).join('');
+    const row = (s, i) => `<tr style="animation-delay:${.15 * i + .3}s"><td><span style="display:inline-block;width:18px;height:40px;background:${col(s)};vertical-align:middle;margin-right:14px;transform:skewX(-14deg)"></span>${esc(T(s).name)}</td>${tm[s].per.map(v => `<td>${v}</td>`).join('')}<td style="color:var(--gold)">${st.score[s]}</td></tr>`;
+    return boardHead('Score by period', sub) + body(`<table class="bx lsc"><tr><th></th>${hd}<th>T</th></tr>${row('away', 0)}${row('home', 1)}</table><div class="row" style="animation-delay:.8s;margin-top:10px"><div class="v">${D.summary.leadChanges}</div><div class="lab">Lead changes · Ties</div><div class="v">${D.summary.ties}</div></div>`);
+  }
+  if (b === 'lineups') {
+    const colm = s => `<div>` + D.state.onCourt[s].map((id, i) => { const p = D.players[s][id] || {}; const ph = (D.photos[s] || {})[id]; const r = (T(s).roster || []).find(x => String(x.id || x.num) === id) || {}; return `<div class="lp" style="animation-delay:${.08 * i + .3}s"><div class="n" style="${tplate(col(s))}">${ph ? `<img src="${ph}">` : `<span>${esc(dn(id))}</span>`}</div><div><div class="cat">${esc([r.pos, r.yr, r.ht].filter(Boolean).join(' · '))}</div><div class="who">#${esc(dn(id))} ${esc(r.name || '')}</div><div class="ln">${p.pts || 0} PTS · ${p.reb || 0} REB · ${p.ast || 0} AST · ${p.pf || 0} PF</div></div></div>`; }).join('') + '</div>';
+    return boardHead('On the floor', sub) + body(`<div class="ldr">${colm('away')}${colm('home')}</div>`);
+  }
+  if (b === 'shotchart') {
+    const t = s => `${tm[s].fgm}-${tm[s].fga} FG · ${tm[s].p3m}-${tm[s].p3a} 3PT`;
+    return boardHead('Shot chart', sub) + body(`<div class="court2"><div><div class="cap">${ab('away')} · ${esc(t('away'))}</div>${courtSVG('away')}</div><div><div class="cap">${ab('home')} · ${esc(t('home'))}</div>${courtSVG('home')}</div></div>`);
+  }
+  if (b === 'box-home' || b === 'box-away') { const s = b.slice(4); return boardHead(`${ab(s)} box score`, sub) + body(boxTable(s)); }
+  return '';
+}
+
+function render() { renderBug(); renderL3(); renderBoard(); $('#l3').style.opacity = (D.game.ui.board || 'off') !== 'off' && ONLY.includes('board') ? 0 : 1; }
+function connect() { const es = new EventSource('/events'); es.addEventListener('state', e => { D = JSON.parse(e.data); recv = Date.now(); render(); }); es.onerror = () => {}; }
+connect();
+</script>
+</body>
+</html>

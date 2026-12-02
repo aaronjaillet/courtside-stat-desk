@@ -1,0 +1,5 @@
+app/output/
+app/games/
+app/last_version.txt
+build/
+.DS_Store

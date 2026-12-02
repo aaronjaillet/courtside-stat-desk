@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Courtside — Booth</title>
+<link rel="manifest" href="/booth.webmanifest">
+<link rel="apple-touch-icon" href="/icons/booth-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Booth">
+<meta name="theme-color" content="#090c13">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="icon" href="/icons/booth-192.png">
+<style>
+:root{--bg:#090c13;--panel:#121826;--line:#232d44;--ink:#eef2fa;--mute:#8d99b3;--acc:#ff8a1f;--acc2:#ffb35c;--go:#36d17f;--bad:#ff5a5f;--warn:#f5a524}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{background:#090c13;-webkit-text-size-adjust:100%}html,body{margin:0;min-height:100%}
+body{background:radial-gradient(1200px 600px at 50% -200px,#1c1a2a 0,#090c13 60%) fixed;color:var(--ink);font:16px/1.35 Inter,system-ui,sans-serif;-webkit-user-select:none;user-select:none;overflow-x:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.osw{font-family:Oswald,Inter,sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.board{display:grid;grid-template-columns:1fr auto 1fr;margin:10px 12px 0;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:#0d1220}
+.team{display:flex;align-items:center;gap:14px;padding:10px 20px;position:relative}
+.team.home{flex-direction:row-reverse;text-align:right}
+.team .logo{width:60px;height:60px;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(0,0,0,.5))}
+.team .logo.ph{display:flex;align-items:center;justify-content:center;border-radius:14px;font:700 20px Oswald;background:rgba(255,255,255,.12)}
+.team .nm{font:600 28px/1 Oswald;text-transform:uppercase}
+.team .sub{font-size:13px;color:rgba(255,255,255,.85);margin-top:5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.team.home .sub{justify-content:flex-end}
+.team .pts{font:700 70px/1 Oswald;margin-left:auto;min-width:86px;text-align:center}
+.team.home .pts{margin-left:0;margin-right:auto}
+.team .ball{position:absolute;top:8px;font:700 12px Oswald;color:#ffd400;letter-spacing:.1em}
+.team.away .ball{right:120px}.team.home .ball{left:120px}
+.tos{display:flex;gap:4px}.tos i{width:14px;height:5px;border-radius:3px;background:rgba(255,255,255,.85)}.tos i.u{background:rgba(255,255,255,.18)}
+.bonus{background:#ffd400;color:#111;font:700 11px Oswald;letter-spacing:.06em;padding:1px 6px;border-radius:4px}
+.mid{background:#05070c;padding:8px 24px;text-align:center;min-width:250px;display:flex;flex-direction:column;justify-content:center}
+.mid .q{font:600 20px/1 Oswald;color:var(--acc2)}
+.mid .clk{font:700 44px/1.05 Oswald}
+.mid .ar{font-size:12px;color:var(--mute)}
+.sitbar{display:flex;align-items:center;justify-content:center;gap:12px;margin:8px 12px 0;padding:9px 16px;border-radius:14px;background:#0d1220;border:1px solid var(--line);flex-wrap:wrap}
+.chip{font:600 14px/1 Oswald;letter-spacing:.08em;text-transform:uppercase;padding:7px 12px;border-radius:8px;background:#2a1a08;color:var(--acc2)}
+.lastplay{flex:1;text-align:center;font-size:18px;color:#dfe6f5}
+.grid{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:10px;padding:10px 12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px}
+.card h2{margin:0 0 8px;font:600 14px/1 Oswald;letter-spacing:.12em;color:var(--mute);text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.card h2 .sw{width:12px;height:12px;border-radius:3px}
+.pc{display:grid;grid-template-columns:52px 1fr auto;gap:10px;padding:8px;border-radius:12px;cursor:pointer;border:1px solid transparent;align-items:center}
+.pc:hover{background:#182035;border-color:var(--line)}
+.num{width:52px;height:52px;border-radius:12px;display:flex;align-items:center;justify-content:center;font:700 26px Oswald;color:#fff;position:relative;overflow:hidden}
+.num img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.num img+span{position:absolute;bottom:0;right:0;font-size:13px;padding:0 4px;background:rgba(0,0,0,.6);border-top-left-radius:6px}
+.pc .n{font:600 19px/1.1 Oswald;text-transform:uppercase}
+.pc .b{font-size:12px;color:var(--mute)}
+.pc .l{font-size:15px;font-weight:600;margin-top:2px}
+.pc .note{font-size:12px;color:#ffd97a;margin-top:2px;font-style:italic}
+.pc .big{font:700 30px/1 Oswald;text-align:right}
+.pc .big small{display:block;font:500 11px Inter;color:var(--mute)}
+.pfs{display:flex;gap:3px;justify-content:flex-end;margin-top:4px}.pfs i{width:6px;height:14px;border-radius:2px;background:rgba(255,255,255,.12)}.pfs i.f{background:#cfd6e6}.pfs.w i.f{background:var(--warn)}.pfs.x i.f{background:var(--bad)}
+.benchl{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+.ros{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:5px}
+.ros button{background:#151c2d;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:5px 2px;cursor:pointer;line-height:1.05}
+.ros button b{display:block;font:700 19px Oswald}
+.ros button i{display:block;font-style:normal;font-size:10px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tabs{display:flex;gap:5px;margin-bottom:10px;flex-wrap:wrap}
+.tabs button,.btn{font:600 13px Oswald;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);background:#1a2238;border:1px solid var(--line);border-radius:9px;padding:8px 11px;cursor:pointer}
+.tabs button.on,.btn.on{background:var(--acc);border-color:var(--acc);color:#1b0d00}
+.tp{margin:0;padding-left:20px}.tp li{margin:7px 0;font-size:17px}
+table{width:100%;border-collapse:collapse}
+td,th{padding:6px 5px;border-bottom:1px solid var(--line);font-size:14px;text-align:center;white-space:nowrap}
+td:first-child,th:first-child{text-align:left}
+th{font:600 12px Oswald;letter-spacing:.08em;color:var(--mute);text-transform:uppercase}
+tr.on td:first-child{color:#ffd07a}
+tr.tot td{font-weight:700;border-top:2px solid var(--line)}
+tr.click{cursor:pointer}
+.pbp div{padding:6px 4px;border-bottom:1px solid var(--line);font-size:15px}
+.pbp small{display:block;color:var(--mute);font-size:12px}
+.pbp .sc{color:#8ff0b8}
+.scroll{max-height:520px;overflow:auto}
+textarea{width:100%;background:#0b101c;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font:15px/1.4 Inter;min-height:160px;-webkit-user-select:text;user-select:text}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:20;align-items:center;justify-content:center;padding:20px}
+.ov.show{display:flex}
+.dr{width:min(760px,100%);max-height:92vh;overflow:auto;background:#101626;border:1px solid var(--line);border-radius:20px}
+.dr .hd{display:flex;gap:18px;align-items:center;padding:20px;border-bottom:1px solid var(--line);position:relative}
+.dr .hd .bigp{width:100px;height:100px;border-radius:18px;font:700 50px Oswald;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;flex:none}
+.dr .hd .bigp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.dr .hd h3{margin:0;font:700 32px/1.05 Oswald;text-transform:uppercase}
+.dr .x{position:absolute;right:14px;top:14px}
+.dr .bd{padding:16px 20px}
+.sl{font-size:18px;margin:4px 0;display:flex;gap:10px}
+.sl span{font:600 13px Oswald;letter-spacing:.1em;color:var(--acc2);width:110px;flex:none;padding-top:3px;text-transform:uppercase}
+.req{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#000;border:1px solid var(--line);padding:12px 18px;border-radius:12px;display:none;z-index:40;font-weight:600}
+.conn{position:fixed;right:10px;bottom:8px;font-size:11px;color:var(--mute)}
+.conn.bad{color:#ff6b6b;font-weight:700;font-size:14px}
+@media (hover:none) and (pointer:coarse){ button{min-height:42px;touch-action:manipulation} textarea{font-size:16px} }
+@media (max-width:1100px){ .grid{grid-template-columns:1fr 1fr}.grid .center{grid-column:1/-1;order:-1} .team .nm{font-size:22px} .team .pts{font-size:56px} }
+@media (max-width:700px){ .grid{grid-template-columns:1fr} .board{grid-template-columns:1fr 1fr}.mid{grid-column:1/-1;order:-1} }
+</style>
+</head>
+<body>
+<div class="board" id="board"></div>
+<div class="sitbar" id="sitbar"></div>
+<div class="grid">
+  <div class="card" id="awayCard"></div>
+  <div class="card center"><div class="tabs" id="tabs"></div><div id="tabBody" class="scroll"></div></div>
+  <div class="card" id="homeCard"></div>
+</div>
+<div class="ov" id="ov"><div class="dr" id="dr"></div></div>
+<div class="toast" id="toast"></div>
+<div class="conn" id="conn">connecting…</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const Q = new URLSearchParams(location.search);
+const FROM = Q.get('name') || 'Booth';
+let D = null, recv = 0, tab = 'tp', showBench = { home: false, away: false }, notesDirty = false, openP = null;
+const T = s => D.game.teams[s];
+const ab = s => esc((T(s).abbr || s).toUpperCase());
+const col = s => T(s).color || (s === 'home' ? '#23356F' : '#5a1a33');
+const dn = id => String(id ?? '').split('~')[0];
+const pid = r => String(r.id || r.num);
+const rEntry = (s, id) => (T(s).roster || []).find(r => pid(r) === String(id)) || { num: dn(id), name: '' };
+const last = (s, id) => { const p = (rEntry(s, id).name || '').trim().split(/\s+/); return p[p.length - 1] || ''; };
+const stat = (s, id) => D.players[s][id] || { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, to: 0, pf: 0, fgm: 0, fga: 0, p3m: 0, p3a: 0, ftm: 0, fta: 0, oreb: 0, dreb: 0, secs: 0, pm: 0 };
+const fmtC = sec => { if (sec < 60 && sec > 0) return (Math.floor(sec * 10) / 10).toFixed(1); const v = Math.ceil(sec - 1e-6); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; };
+const mm = s => { const v = Math.round(s || 0); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; };
+const liveLeft = () => D.clock.running ? Math.max(0, D.clock.left - (Date.now() - recv) / 1000) : D.clock.left;
+const pct = (m, a) => a ? Math.round(100 * m / a) + '%' : '—';
+function toast(t) { const x = $('#toast'); x.textContent = t; x.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => x.style.display = 'none', 2200); }
+async function api(path, method = 'GET', body) { const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); return r.json(); }
+
+function numBox(s, id, size) { const ph = (D.photos[s] || {})[id]; return `<div class="num" style="background:${col(s)}${size ? `;width:${size}px;height:${size}px` : ''}">${ph ? `<img src="${ph}"><span>${esc(dn(id))}</span>` : esc(dn(id))}</div>`; }
+function renderBoard() {
+  const st = D.state, nTO = D.game.config.toTotal || 5;
+  const team = s => `<div class="team ${s}" style="background:linear-gradient(${s === 'home' ? 270 : 90}deg,${col(s)},color-mix(in srgb,${col(s)} 40%,#0d1220))">
+    ${D.logos[s] ? `<img class="logo" src="${D.logos[s]}">` : `<div class="logo ph">${ab(s)}</div>`}
+    <div><div class="nm">${esc(T(s).name)}</div><div class="sub"><div class="tos">${Array.from({ length: Math.max(nTO, st.to[s]) }, (_, i) => `<i class="${i < st.to[s] ? '' : 'u'}"></i>`).join('')}</div> Fouls ${D.team[s].foulsNow} ${st.bonus[s] ? `<span class="bonus">${esc(st.bonus[s])}</span>` : ''}</div></div>
+    <div class="pts">${st.score[s]}</div>${st.poss === s && !st.final ? '<div class="ball">● BALL</div>' : ''}</div>`;
+  $('#board').innerHTML = `${team('away')}<div class="mid"><div class="q">${esc(D.scorebug.period)}</div><div class="clk" id="clk">${st.final ? 'FINAL' : fmtC(liveLeft())}</div><div class="ar">${st.arrow ? `Arrow ${st.arrow === 'away' ? '◀' : ''} ${ab(st.arrow)} ${st.arrow === 'home' ? '▶' : ''}` : ''}</div></div>${team('home')}`;
+  const chips = [];
+  if (D.state.run && D.state.run.pts >= 6) chips.push(`${ab(D.state.run.side)} ${D.state.run.pts}-0 run`);
+  if (D.scorebug.info) chips.push(esc(D.scorebug.info));
+  $('#sitbar').innerHTML = chips.map(c => `<span class="chip">${c}</span>`).join('') + `<div class="lastplay">${esc(D.scorebug.last_play)}</div>`;
+}
+setInterval(() => { if (D && !D.state.final && $('#clk')) $('#clk').textContent = fmtC(liveLeft()); }, 100);
+
+function pcard(s, id) {
+  const p = stat(s, id), r = rEntry(s, id), mx = D.game.config.foulOut || 5;
+  return `<div class="pc" onclick="openPlayer('${s}','${id}')">${numBox(s, id)}<div style="min-width:0"><div class="n">${esc(r.name || '#' + dn(id))}</div><div class="b">${esc([r.pos, r.yr, r.ht].filter(Boolean).join(' · '))}${p.secs ? ` · ${mm(p.secs)} min` : ''}</div><div class="l">${p.fgm}-${p.fga} FG${p.p3a ? ` · ${p.p3m}-${p.p3a} 3PT` : ''}${p.fta ? ` · ${p.ftm}-${p.fta} FT` : ''} · ${p.reb} reb · ${p.ast} ast</div>${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}</div>
+    <div><div class="big">${p.pts}<small>PTS</small></div><div class="pfs ${p.pf >= mx ? 'x' : p.pf >= mx - 1 ? 'w' : ''}">${Array.from({ length: mx }, (_, i) => `<i class="${i < p.pf ? 'f' : ''}"></i>`).join('')}</div></div></div>`;
+}
+function renderTeamCard(s) {
+  const oc = D.state.onCourt[s];
+  const benchIds = (T(s).roster || []).map(pid).filter(id => !oc.includes(id)).sort((a, b) => Number(dn(a)) - Number(dn(b)));
+  $('#' + s + 'Card').innerHTML = `<h2><span class="sw" style="background:${col(s)}"></span>${ab(s)} on the floor</h2>${oc.length ? oc.map(id => pcard(s, id)).join('') : '<div class="b" style="color:var(--mute)">Lineup not entered yet</div>'}
+    <div class="benchl"><h2 style="justify-content:space-between">Bench <button class="btn" onclick="showBench.${s}=!showBench.${s};render()">${showBench[s] ? 'Hide lines' : 'Show lines'}</button></h2>
+    ${showBench[s] ? benchIds.filter(id => D.players[s][id]).map(id => pcard(s, id)).join('') + '' : ''}
+    <div class="ros">${benchIds.map(id => { const p = stat(s, id); return `<button onclick="openPlayer('${s}','${id}')"><b>${esc(dn(id))}</b><i>${esc(last(s, id))}${p.pts ? ' · ' + p.pts : ''}</i></button>`; }).join('')}</div></div>`;
+}
+function boxHTML(s) {
+  const P = D.players[s], t = D.team[s], oc = D.state.onCourt[s];
+  const ids = (T(s).roster || []).map(pid).filter(id => P[id]); for (const id of Object.keys(P)) if (!ids.includes(id)) ids.push(id);
+  return `<table><tr><th>${ab(s)}</th><th>Min</th><th>Pts</th><th>FG</th><th>3PT</th><th>FT</th><th>Reb</th><th>Ast</th><th>Stl</th><th>Blk</th><th>TO</th><th>PF</th><th>+/-</th></tr>` +
+    ids.map(id => { const p = P[id]; return `<tr class="click ${oc.includes(id) ? 'on' : ''}" onclick="openPlayer('${s}','${id}')"><td>#${esc(dn(id))}${p.starter ? '*' : ''} ${esc(last(s, id))}</td><td>${mm(p.secs)}</td><td><b>${p.pts}</b></td><td>${p.fgm}-${p.fga}</td><td>${p.p3m}-${p.p3a}</td><td>${p.ftm}-${p.fta}</td><td>${p.reb}</td><td>${p.ast}</td><td>${p.stl}</td><td>${p.blk}</td><td>${p.to}</td><td style="${p.pf >= 4 ? 'color:var(--bad);font-weight:700' : ''}">${p.pf}</td><td>${p.pm > 0 ? '+' : ''}${p.pm}</td></tr>`; }).join('') +
+    `<tr class="tot"><td>Team</td><td></td><td>${t.pts}</td><td>${t.fgm}-${t.fga}</td><td>${t.p3m}-${t.p3a}</td><td>${t.ftm}-${t.fta}</td><td>${t.reb}</td><td>${t.ast}</td><td>${t.stl}</td><td>${t.blk}</td><td>${t.to}</td><td>${t.pf}</td><td></td></tr></table><p style="color:var(--mute);font-size:13px">FG ${pct(t.fgm, t.fga)} · 3PT ${pct(t.p3m, t.p3a)} · FT ${pct(t.ftm, t.fta)} · gold = on the floor · * starter</p>`;
+}
+function renderTabs() {
+  const TABS = [['tp', 'Talking points'], ['away', D ? (T('away').abbr || 'Away') + ' box' : 'Away'], ['home', D ? (T('home').abbr || 'Home') + ' box' : 'Home'], ['team', 'Team stats'], ['line', 'By period'], ['pbp', 'Play-by-play'], ['notes', 'Notes']];
+  $('#tabs').innerHTML = TABS.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" onclick="tab='${k}';render()">${esc(l)}</button>`).join('');
+  const b = $('#tabBody');
+  if (tab === 'notes') { if (!b.querySelector('#notes')) { b.innerHTML = `<textarea id="notes" placeholder="Storylines, records, pronunciations… saved for the whole crew"></textarea><div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span id="ns" style="color:var(--mute);font-size:12px"></span><button class="btn" onclick="saveNotes()">Save notes</button></div>`; $('#notes').oninput = () => { notesDirty = true; $('#ns').textContent = 'Not saved yet'; }; } if (!notesDirty) $('#notes').value = (D.game.ui.notes || {}).game || ''; return; }
+  if (tab === 'tp') {
+    const t = D.talking;
+    b.innerHTML = t.length ? `<ul class="tp">${t.map(x => `<li${x.side ? ` onclick="openPlayer('${x.side}','${x.num}')" style="cursor:pointer"` : ''}>${esc(x.t)}</li>`).join('')}</ul>` : '<p style="color:var(--mute)">Talking points appear here as the game goes: runs, droughts, foul trouble, hot shooters, the bonus, rebounding edges, points off turnovers.</p>';
+    const st = D.state, h = D.team.home, a = D.team.away;
+    b.innerHTML += `<table style="margin-top:10px"><tr><th></th><th>${ab('away')}</th><th>${ab('home')}</th></tr>${[['FG', t => `${t.fgm}-${t.fga} (${pct(t.fgm, t.fga)})`], ['3PT', t => `${t.p3m}-${t.p3a}`], ['FT', t => `${t.ftm}-${t.fta}`], ['Rebounds', t => `${t.reb} (${t.oreb} off)`], ['Turnovers', t => t.to], ['Pts off TO', t => t.offTO], ['2nd chance', t => t.second], ['Bench', t => t.bench]].map(([l, f]) => `<tr><td>${l}</td><td>${f(a)}</td><td>${f(h)}</td></tr>`).join('')}</table>`;
+  } else if (tab === 'home' || tab === 'away') b.innerHTML = boxHTML(tab);
+  else if (tab === 'team') b.innerHTML = `<table><tr><th></th><th>${ab('away')}</th><th>${ab('home')}</th></tr>${D.teamRows.map(r => `<tr><td>${esc(r.stat)}</td><td>${esc(r.away)}</td><td>${esc(r.home)}</td></tr>`).join('')}</table>`;
+  else if (tab === 'line') {
+    const np = D.game.config.periods || 4, n = D.team.home.per.length;
+    b.innerHTML = `<table><tr><th></th>${Array.from({ length: n }, (_, k) => `<th>${k < np ? k + 1 : 'OT' + (k - np + 1 > 1 ? k - np + 1 : '')}</th>`).join('')}<th>T</th></tr>${['away', 'home'].map(s => `<tr><td>${ab(s)}</td>${D.team[s].per.map(v => `<td>${v}</td>`).join('')}<td><b>${D.state.score[s]}</b></td></tr>`).join('')}</table>
+      <p style="color:var(--mute)">Lead changes ${D.summary.leadChanges} · Ties ${D.summary.ties} · Largest lead ${ab('away')} ${D.team.away.largestLead}, ${ab('home')} ${D.team.home.largestLead}</p>
+      <table><tr><th>Scoring</th><th>Time</th><th>Score</th></tr>${D.scoring.slice().reverse().map(x => `<tr><td>${ab(x.side)} +${x.pts} ${esc(x.who)}</td><td>P${x.per} ${x.clock}</td><td>${x.away}-${x.home}</td></tr>`).join('')}</table>`;
+  } else if (tab === 'pbp') b.innerHTML = `<div class="pbp">${D.log.slice().reverse().slice(0, 150).map(l => `<div class="${l.scored ? 'sc' : ''}"><small>P${l.per} ${l.clock} · ${ab('away')} ${l.away} - ${ab('home')} ${l.home}</small>${esc(l.desc)}</div>`).join('')}</div>`;
+}
+window.saveNotes = async () => { await api('/api/notes', 'POST', { game: $('#notes').value }); notesDirty = false; $('#ns').textContent = 'Saved'; toast('Notes saved for everyone'); };
+window.openPlayer = (s, id) => { openP = { s, id }; drawPlayer(); $('#ov').classList.add('show'); };
+function drawPlayer() {
+  if (!openP || !D) return;
+  const { s, id } = openP, p = stat(s, id), r = rEntry(s, id), ph = (D.photos[s] || {})[id];
+  const note = $('#pnote') && document.activeElement === $('#pnote') ? null : r.note || '';
+  if (note === null) return;
+  $('#dr').innerHTML = `<div class="hd"><div class="bigp" style="background:${col(s)}">${ph ? `<img src="${ph}">` : esc(dn(id))}</div><div><h3>#${esc(dn(id))} ${esc(r.name || '')}</h3><div style="color:var(--mute);margin-top:4px">${ab(s)} · ${esc([r.pos, r.yr, r.ht].filter(Boolean).join(' · '))}${D.state.onCourt[s].includes(id) ? ' · <b style="color:#ffd07a">ON THE FLOOR</b>' : ''}</div></div><button class="btn x" onclick="$('#ov').classList.remove('show');openP=null">Close</button></div>
+    <div class="bd">
+      <div class="sl"><span>Points</span><b>${p.pts}</b></div>
+      <div class="sl"><span>Shooting</span>${p.fgm}-${p.fga} FG (${pct(p.fgm, p.fga)}) · ${p.p3m}-${p.p3a} 3PT · ${p.ftm}-${p.fta} FT</div>
+      <div class="sl"><span>Boards</span>${p.reb} (${p.oreb} off, ${p.dreb} def)</div>
+      <div class="sl"><span>Playmaking</span>${p.ast} ast · ${p.to} TO</div>
+      <div class="sl"><span>Defense</span>${p.stl} stl · ${p.blk} blk</div>
+      <div class="sl"><span>Fouls</span>${p.pf}${p.tech ? ` (${p.tech} tech)` : ''}</div>
+      <div class="sl"><span>Minutes</span>${mm(p.secs)} · +/- ${p.pm > 0 ? '+' : ''}${p.pm}</div>
+      <h2 style="margin-top:16px">Prep note (saved for the crew)</h2>
+      <textarea id="pnote" style="min-height:80px">${esc(r.note || '')}</textarea>
+      <div class="req"><button class="btn" onclick="saveNote()">Save note</button><span style="flex:1"></span>
+        <button class="btn on" onclick="reqG('line')">Request graphic: tonight</button><button class="btn" onclick="reqG('shoot')">Shooting</button><button class="btn" onclick="reqG('def')">Defense</button></div>
+    </div>`;
+}
+window.saveNote = async () => { await api('/api/playernote', 'POST', { side: openP.s, num: openP.id, note: $('#pnote').value }); toast('Note saved'); };
+window.reqG = async cat => { await api('/api/request', 'POST', { side: openP.s, num: openP.id, cat, from: FROM }); toast('Graphic requested: it pops up on the stats screen'); };
+$('#ov').addEventListener('click', e => { if (e.target.id === 'ov') { $('#ov').classList.remove('show'); openP = null; } });
+
+function render() { if (!D) return; renderBoard(); renderTeamCard('away'); renderTeamCard('home'); renderTabs(); if (openP) drawPlayer(); }
+function connect() {
+  const es = new EventSource('/events');
+  es.addEventListener('state', e => { D = JSON.parse(e.data); recv = Date.now(); $('#conn').textContent = 'live'; $('#conn').classList.remove('bad'); render(); });
+  es.onerror = () => { $('#conn').textContent = 'Reconnecting to the broadcast computer…'; $('#conn').classList.add('bad'); };
+}
+connect();
+</script>
+</body>
+</html>

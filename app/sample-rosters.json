@@ -1,0 +1,206 @@
+{
+ "teams": {
+  "home": {
+   "name": "Vestavia Hills",
+   "abbr": "VHHS",
+   "short": "VESTAVIA",
+   "color": "#23356F",
+   "color2": "#C32032",
+   "roster": [
+    {
+     "num": "0",
+     "name": "Jackson Reed",
+     "pos": "G",
+     "yr": "Sr.",
+     "ht": "6-1",
+     "note": ""
+    },
+    {
+     "num": "1",
+     "name": "Eli Morgan",
+     "pos": "G",
+     "yr": "Jr.",
+     "ht": "5-11",
+     "note": ""
+    },
+    {
+     "num": "2",
+     "name": "Carter Hayes",
+     "pos": "G",
+     "yr": "Sr.",
+     "ht": "6-2",
+     "note": ""
+    },
+    {
+     "num": "3",
+     "name": "Luke Bennett",
+     "pos": "F",
+     "yr": "Jr.",
+     "ht": "6-5",
+     "note": ""
+    },
+    {
+     "num": "5",
+     "name": "Owen Price",
+     "pos": "G",
+     "yr": "So.",
+     "ht": "6-0",
+     "note": ""
+    },
+    {
+     "num": "10",
+     "name": "Will Turner",
+     "pos": "F",
+     "yr": "Sr.",
+     "ht": "6-6",
+     "note": ""
+    },
+    {
+     "num": "11",
+     "name": "Sam Collins",
+     "pos": "G",
+     "yr": "Jr.",
+     "ht": "6-1",
+     "note": ""
+    },
+    {
+     "num": "12",
+     "name": "Drew Foster",
+     "pos": "F",
+     "yr": "So.",
+     "ht": "6-4",
+     "note": ""
+    },
+    {
+     "num": "21",
+     "name": "Nate Brooks",
+     "pos": "C",
+     "yr": "Sr.",
+     "ht": "6-8",
+     "note": ""
+    },
+    {
+     "num": "22",
+     "name": "Ben Walker",
+     "pos": "F",
+     "yr": "Jr.",
+     "ht": "6-5",
+     "note": ""
+    },
+    {
+     "num": "24",
+     "name": "Cole Ward",
+     "pos": "G",
+     "yr": "Fr.",
+     "ht": "5-10",
+     "note": ""
+    },
+    {
+     "num": "33",
+     "name": "Ty Simmons",
+     "pos": "C",
+     "yr": "Jr.",
+     "ht": "6-7",
+     "note": ""
+    }
+   ]
+  },
+  "away": {
+   "name": "Visitors",
+   "abbr": "VIS",
+   "short": "VISITORS",
+   "color": "#5a1a33",
+   "color2": "#d3202f",
+   "roster": [
+    {
+     "num": "1",
+     "name": "Marcus Hill",
+     "pos": "G",
+     "yr": "Sr.",
+     "ht": "6-0",
+     "note": ""
+    },
+    {
+     "num": "2",
+     "name": "Jalen Scott",
+     "pos": "G",
+     "yr": "Jr.",
+     "ht": "6-2",
+     "note": ""
+    },
+    {
+     "num": "3",
+     "name": "Devin Ross",
+     "pos": "G",
+     "yr": "So.",
+     "ht": "5-11",
+     "note": ""
+    },
+    {
+     "num": "4",
+     "name": "Isaiah Grant",
+     "pos": "F",
+     "yr": "Sr.",
+     "ht": "6-4",
+     "note": ""
+    },
+    {
+     "num": "10",
+     "name": "Caleb Young",
+     "pos": "F",
+     "yr": "Jr.",
+     "ht": "6-5",
+     "note": ""
+    },
+    {
+     "num": "13",
+     "name": "Aiden Cook",
+     "pos": "G",
+     "yr": "Fr.",
+     "ht": "5-9",
+     "note": ""
+    },
+    {
+     "num": "15",
+     "name": "Micah Bell",
+     "pos": "F",
+     "yr": "Sr.",
+     "ht": "6-6",
+     "note": ""
+    },
+    {
+     "num": "20",
+     "name": "Xavier Long",
+     "pos": "G",
+     "yr": "Jr.",
+     "ht": "6-1",
+     "note": ""
+    },
+    {
+     "num": "23",
+     "name": "Jordan Hayes",
+     "pos": "F",
+     "yr": "Sr.",
+     "ht": "6-5",
+     "note": ""
+    },
+    {
+     "num": "32",
+     "name": "Elijah Ford",
+     "pos": "C",
+     "yr": "Jr.",
+     "ht": "6-9",
+     "note": ""
+    },
+    {
+     "num": "34",
+     "name": "Trey Patton",
+     "pos": "C",
+     "yr": "So.",
+     "ht": "6-7",
+     "note": ""
+    }
+   ]
+  }
+ }
+}

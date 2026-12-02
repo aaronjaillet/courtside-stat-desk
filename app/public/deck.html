@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/icons/entry-192.png"><title>Courtside Stat Desk — Stream Deck & NewBlue setup</title>
+<style>
+body{margin:0;background:#0f1420;color:#e9eef8;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px 18px 60px}
+h1{margin:0 0 4px;font-size:26px}h2{margin:34px 0 8px;font-size:19px;border-bottom:1px solid #2c3854;padding-bottom:6px}
+p,li{color:#c9d3e6}code,.u{font-family:ui-monospace,Consolas,monospace;font-size:13px}
+table{width:100%;border-collapse:collapse;margin:6px 0 14px}td,th{border-bottom:1px solid #2c3854;padding:7px 8px;text-align:left;vertical-align:top}th{color:#93a0bb;font-size:12px;text-transform:uppercase}
+.u{background:#0b0f19;border:1px solid #2c3854;border-radius:6px;padding:4px 7px;display:inline-block;word-break:break-all}
+button{font:inherit;font-size:12px;color:#1b0d00;background:#ff8a1f;border:0;border-radius:6px;padding:4px 9px;cursor:pointer;margin-left:6px}
+.note{background:#171e2e;border:1px solid #2c3854;border-left:4px solid #ff8a1f;border-radius:8px;padding:10px 14px;margin:10px 0}
+.mut{color:#93a0bb}a{color:#7fb2ff}
+select{font:inherit;background:#0b0f19;color:#e9eef8;border:1px solid #2c3854;border-radius:6px;padding:4px}
+</style>
+</head>
+<body><main>
+<h1>Stream Deck &amp; NewBlue setup</h1>
+<p class="mut">Every button below is a plain web address. Pressing it changes the game or the on-air data instantly; no window needs focus.
+Base address: <select id="base"></select> <span class="mut">(use <b>localhost</b> when the Stream Deck is on this computer; use the network address when it is on another one)</span></p>
+<div class="note"><b>Two ways to send a button press</b><br>
+1. <b>Built-in "Website" action</b> (Stream Deck › System › Website): paste the address and tick <i>Access in background</i> (called "GET request in background" in some versions) so no browser tab opens.<br>
+2. <b>API Ninja</b> (free, by BarRaider, in the Elgato Marketplace): Request type GET, paste the address. Its key can show the reply text, e.g. <i>"#2 CARTER HAYES: 14 PTS, 5 REB"</i>.<br>
+Bitfocus Companion works too: use its Generic HTTP "GET" action.</div>
+
+<h2>1 · Game clock</h2>
+<p>The clock you run here stamps every play, which is what gives minutes played, plus/minus and time of possession. It also feeds the scorebug.</p>
+<table id="tClock"></table>
+<h2>2 · Graphic buttons (fill featured.csv)</h2>
+<p>These choose <b>whose stats</b> go into <code>featured.csv</code>. Pair each with your Captivate lower-third button in a Stream Deck <b>Multi Action</b>: first this address, then a short delay (0.3 s), then the button that animates the graphic in Captivate.</p>
+<table id="tFeature"></table>
+<h2>3 · Full-screen boards &amp; lower-third control</h2>
+<table id="tBoard"></table>
+<h2>4 · Game buttons</h2>
+<table id="tGame"></table>
+<h2>5 · Courtside graphics (HTML)</h2>
+<p>Live, animated graphics in your team colors: a scorebug with a running clock, team fouls, bonus, timeouts and the possession arrow; the player lower third (with headshot); and full-screen boards. They are transparent 1920×1080 web pages, so they work anywhere that can show a web page: a browser input in Captivate (if your edition has one), vMix, OBS, Wirecast or TriCaster.</p>
+<table id="tGfx"></table>
+<p class="mut">Logos: drop <code>VHHS.png</code> into <code>assets/logos</code>. Headshots: <code>assets/headshots/VHHS/23.png</code>. They show up on the graphics, the booth screen and in the Captivate files.</p>
+<h2>6 · Booth screen</h2>
+<p>Open <span class="u"><span class="b"></span>/booth</span> on the announcers' iPad or laptop. It updates live: who's on the floor with tonight's lines and foul counts, talking points, box scores, play-by-play, prep notes, and a button to request a graphic that pops up on the stats screen. Add <code>?name=Color</code> to label requests from a specific announcer.</p>
+<h2>7 · NewBlue Captivate data sources</h2>
+<p>All files live in the <b>output</b> folder (<span class="u" id="outdir">…</span>). They're rewritten right after every play; <code>scorebug.csv</code> and <code>clock.txt</code> are also rewritten 4 times a second while the clock runs. In Captivate add each as a <b>Spreadsheet (CSV)</b> data source and bind the columns to your template fields. They are also served at <span class="u"><span class="b"></span>/data/&lt;file&gt;</span>.</p>
+<table>
+<tr><th>File</th><th>Rows</th><th>Columns</th></tr>
+<tr><td><code>scorebug.csv</code></td><td>1</td><td>period, clock, clock_running, info, arrow, run, last_play; and for <i>home_</i> / <i>away_</i>: name, abbr, short, score, fouls, bonus, to, to_dots, poss (●), arrow (◀/▶), color, color2, logo</td></tr>
+<tr><td><code>clock.txt</code></td><td>1</td><td>the clock as text (for a text field bound to a file)</td></tr>
+<tr><td><code>featured.csv</code></td><td>1</td><td>show, title, headline, name, first, last, number, pos, year, height, bio, line, line2, label1–4, value1–4, team_abbr, color, photo, logo</td></tr>
+<tr><td><code>team_stats.csv</code></td><td>23</td><td>stat, home, away (FG, FG%, 3PT, FT, rebounds, assists, steals, blocks, turnovers, fouls, points off turnovers, second-chance, paint, fast break, bench, largest lead, longest run, possessions, time of possession)</td></tr>
+<tr><td><code>team_stats_wide.csv</code></td><td>1</td><td>the same stats as one row: home_fg, away_fg, home_reb, away_reb…</td></tr>
+<tr><td><code>home_players.csv</code> / <code>away_players.csv</code></td><td>roster</td><td>number, name, last, pos, on_court, starter, min, pts, fg, fg_pct, p3, ft, oreb, dreb, reb, ast, stl, blk, to, pf, plus_minus, line, shooting_line, photo</td></tr>
+<tr><td><code>oncourt.csv</code></td><td>10</td><td>team, slot 1–5, number, name, last, pos, pts, reb, ast, pf, line, photo (away first, then home)</td></tr>
+<tr><td><code>leaders.csv</code></td><td>1</td><td>home_/away_ × pts, reb, ast, stl, blk, p3m × number, name, value, line, photo</td></tr>
+<tr><td><code>linescore.csv</code></td><td>1</td><td>home_p1…p4 (and OT), home_total, away_…</td></tr>
+<tr><td><code>scoring.csv</code>, <code>plays.csv</code>, <code>last_play.txt</code></td><td>many</td><td>every basket / every play with period, clock and score</td></tr>
+<tr><td><code>boxscore.csv</code></td><td>players</td><td>full box score with team totals (for MaxPreps or the coach)</td></tr>
+<tr><td><code>game.json</code></td><td>—</td><td>everything above in one file (Captivate's Broadcast JSON reader)</td></tr>
+</table>
+</main>
+<script>
+const B = [];
+const rows = {
+  tClock: [['clock/toggle', 'Start / stop the clock (one button)'], ['clock/start', 'Start'], ['clock/stop', 'Stop'], ['clock/set?value=800', 'Set the clock (mmss, e.g. 800 = 8:00, 45.0 = 45 seconds)'], ['clock/adjust?by=-1', 'Clock −1 second (use by=1 for +1)'], ['clock/reset', 'Reset to a full period']],
+  tFeature: [['feature/last', 'Player from the last play'], ['feature/scorer?team=home', 'Top scorer (team=home / away / VHHS)'], ['feature/rebounder?team=home', 'Top rebounder'], ['feature/assists?team=home', 'Assist leader'], ['feature/shooter?team=home', '3-point leader'], ['feature/defender?team=home', 'Steals + blocks leader'], ['feature/player?team=home&num=23', 'A specific player (add &cat=shoot or &cat=def for other stat boxes)'], ['feature/team', 'Team comparison'], ['feature/team?team=home', 'One team\'s line'], ['feature/next', 'Next in rotation (leaders of each team, then team stats)'], ['feature/text?title=SENIOR%20NIGHT&line=Honoring%20our%20seniors', 'Your own text'], ['request', 'Load the oldest booth request'], ['feature/clear', 'Clear featured.csv']],
+  tBoard: [['board/team', 'Team stats board'], ['board/leaders', 'Game leaders'], ['board/linescore', 'Score by period'], ['board/lineups', 'On the floor (both fives)'], ['board/box-home', 'Home box score'], ['board/box-away', 'Away box score'], ['board/shotchart', 'Shot chart (shots entered with a court location)'], ['board/off', 'Board off'], ['lower/out', 'Take the lower third out'], ['lower/in', 'Bring the last lower third back']],
+  tGame: [['timeout?team=home', 'Timeout (team=home / away; add &kind=30 for a 30-second)'], ['endp', 'End the period'], ['held', 'Held ball (possession by the arrow)'], ['undo', 'Undo the last play'], ['info?text=SENIOR%20NIGHT', 'Scorebug info tab text (info?text= to go back to automatic)'], ['status', 'Score and clock as text (for a key title)'], ['export', 'Write boxscore.txt to the output folder']],
+};
+const GFX = [['/gfx', 'Everything: scorebug, lower third, boards'], ['/gfx?only=scorebug', 'Scorebug only'], ['/gfx?only=lower', 'Lower third only'], ['/gfx?only=board', 'Full-screen boards only'], ['/gfx?pos=top', 'Scorebug at the top'], ['/gfx?runs=0', 'Don\'t show runs (8-0 RUN) in the scorebug info tab'], ['/gfx?autohide=8', 'Lower third goes out by itself after 8 seconds'], ['/gfx?bg=00ff00', 'Green background for chroma key']];
+let base = location.origin;
+function draw() {
+  for (const [id, list] of Object.entries(rows)) document.getElementById(id).innerHTML = '<tr><th style="width:55%">Address</th><th>What it does</th></tr>' + list.map(([p, d]) => `<tr><td><span class="u">${base}/sd/${p}</span><button onclick="navigator.clipboard.writeText('${base}/sd/${p}')">Copy</button></td><td>${d}</td></tr>`).join('');
+  document.getElementById('tGfx').innerHTML = '<tr><th style="width:55%">Address</th><th>Shows</th></tr>' + GFX.map(([p, d]) => `<tr><td><span class="u">${base}${p}</span><button onclick="navigator.clipboard.writeText('${base}${p}')">Copy</button></td><td>${d}</td></tr>`).join('');
+  document.querySelectorAll('.b').forEach(x => x.textContent = base);
+}
+fetch('/api/state').then(r => r.json()).then(d => {
+  const sel = document.getElementById('base');
+  sel.innerHTML = d.addresses.map(a => `<option>${a}</option>`).join('');
+  sel.onchange = () => { base = sel.value; draw(); };
+  base = d.addresses[0]; document.getElementById('outdir').textContent = d.outputDir; draw();
+});
+draw();
+</script>
+</body>
+</html>
