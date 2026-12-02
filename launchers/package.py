@@ -4,7 +4,8 @@ import os, shutil, stat, zipfile, pathlib, plistlib, json, time
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 SRC=ROOT/'app'; L=ROOT/'launchers'; DIST=ROOT/'build'; OUT=ROOT/'download'
 shutil.rmtree(DIST,ignore_errors=True); DIST.mkdir(); OUT.mkdir(exist_ok=True)
-PROG=['server.js','engine.js','update.js','version.json','public','sample-rosters.json','settings.json','assets','README.md']
+# every .js / .json file in app/ plus the folders, so a new module can never be left out
+PROG=sorted({f.name for f in SRC.iterdir() if f.suffix in ('.js','.json','.md') and f.name not in ('uno.json','package-lock.json')} | {'public','assets'})
 VERSION=json.load(open(SRC/'version.json'))['version']
 NAME='Courtside Stat Desk'
 def copy_prog(dst):

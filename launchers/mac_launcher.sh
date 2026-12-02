@@ -37,7 +37,7 @@ if ! running; then
   disown
   for i in $(seq 1 60); do running && break; sleep 0.25; done
   if ! running; then
-    /usr/bin/osascript -e 'display dialog "Courtside Stat Desk could not start. The details are in your Library › Logs › CourtsideStatDesk.log file. If another program is using port '"$PORT"', close it and try again." buttons {"OK"} default button 1 with title "Courtside Stat Desk" with icon stop' >/dev/null 2>&1
+    /usr/bin/osascript -e 'display dialog "Courtside Stat Desk could not start. The details are in your Library › Logs › CourtsideStatDesk.log file (it usually means Node.js needs updating, or another program is already using port '"$PORT"')." buttons {"OK"} default button 1 with title "Courtside Stat Desk" with icon stop' >/dev/null 2>&1
     exit 1
   fi
 fi
