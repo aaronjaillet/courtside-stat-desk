@@ -39,7 +39,7 @@ body{background:radial-gradient(1200px 600px at 50% -200px,#1c1a2a 0,#090c13 60%
 .sitbar{display:flex;align-items:center;justify-content:center;gap:12px;margin:8px 12px 0;padding:9px 16px;border-radius:14px;background:#0d1220;border:1px solid var(--line);flex-wrap:wrap}
 .chip{font:600 14px/1 Oswald;letter-spacing:.08em;text-transform:uppercase;padding:7px 12px;border-radius:8px;background:#2a1a08;color:var(--acc2)}
 .lastplay{flex:1;text-align:center;font-size:18px;color:#dfe6f5}
-.grid{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:10px;padding:10px 12px}
+.grid{display:grid;grid-template-columns:1fr 1.55fr 1fr;gap:10px;padding:10px 12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px}
 .card h2{margin:0 0 8px;font:600 14px/1 Oswald;letter-spacing:.12em;color:var(--mute);text-transform:uppercase;display:flex;align-items:center;gap:8px}
 .card h2 .sw{width:12px;height:12px;border-radius:3px}
@@ -74,7 +74,30 @@ tr.click{cursor:pointer}
 .pbp div{padding:6px 4px;border-bottom:1px solid var(--line);font-size:15px}
 .pbp small{display:block;color:var(--mute);font-size:12px}
 .pbp .sc{color:#8ff0b8}
-.scroll{max-height:520px;overflow:auto}
+.scroll{max-height:560px;overflow:auto}
+.scroll.full{max-height:none;overflow:visible}
+.ovw{display:flex;flex-direction:column;gap:12px}
+.sec{background:#0d1220;border:1px solid var(--line);border-radius:12px;padding:12px}
+.sec h3{margin:0 0 8px;font:700 17px/1 Oswald;letter-spacing:.06em;text-transform:uppercase;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sec h3 small{font:500 12px Inter;color:var(--mute);letter-spacing:0;text-transform:none}
+.pills{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.pill{border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:15px;background:#121826}
+.pill b{font-weight:800}
+.ldr2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.ldr2 h4{margin:0 0 6px;font:700 15px Oswald;letter-spacing:.06em;text-transform:uppercase}
+.lr{display:grid;grid-template-columns:42px 1fr auto;gap:6px;align-items:baseline;padding:4px 0;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+.lr span{font:600 12px Oswald;letter-spacing:.1em;color:var(--mute)}
+.lr b{font:700 19px Oswald}
+.cmp{display:grid;grid-template-columns:minmax(44px,auto) 1fr 92px 1fr minmax(44px,auto);gap:6px;align-items:center;padding:5px 0}
+.cmp .v{font-weight:700;font-size:15px;white-space:nowrap}.cmp .v.r{text-align:right}
+.cmp .l{text-align:center;font:600 12px Oswald;letter-spacing:.1em;color:var(--mute);text-transform:uppercase}
+.bar{height:8px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden;display:flex}
+.bar.left{justify-content:flex-end}
+.bar i{display:block;height:100%;border-radius:5px}
+.ft{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.ft .tag{font:700 12px Oswald;padding:2px 7px;border-radius:5px}
+.ls{display:grid;grid-template-columns:70px 64px 1fr 70px;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px;align-items:center}
+.note2{font-size:12px;color:var(--mute);margin:6px 0 0}
 textarea{width:100%;background:#0b101c;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font:15px/1.4 Inter;min-height:160px;-webkit-user-select:text;user-select:text}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:20;align-items:center;justify-content:center;padding:20px}
 .ov.show{display:flex}
@@ -112,7 +135,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const Q = new URLSearchParams(location.search);
 const FROM = Q.get('name') || 'Booth';
-let D = null, recv = 0, tab = 'tp', showBench = { home: false, away: false }, notesDirty = false, openP = null;
+let D = null, recv = 0, tab = 'ov', showBench = { home: false, away: false }, notesDirty = false, openP = null;
 const T = s => D.game.teams[s];
 const ab = s => esc((T(s).abbr || s).toUpperCase());
 const col = s => T(s).color || (s === 'home' ? '#23356F' : '#5a1a33');
@@ -164,9 +187,11 @@ function boxHTML(s) {
     `<tr class="tot"><td>Team</td><td></td><td>${t.pts}</td><td>${t.fgm}-${t.fga}</td><td>${t.p3m}-${t.p3a}</td><td>${t.ftm}-${t.fta}</td><td>${t.reb}</td><td>${t.ast}</td><td>${t.stl}</td><td>${t.blk}</td><td>${t.to}</td><td>${t.pf}</td><td></td></tr></table><p style="color:var(--mute);font-size:13px">FG ${pct(t.fgm, t.fga)} · 3PT ${pct(t.p3m, t.p3a)} · FT ${pct(t.ftm, t.fta)} · gold = on the floor · * starter</p>`;
 }
 function renderTabs() {
-  const TABS = [['tp', 'Talking points'], ['away', D ? (T('away').abbr || 'Away') + ' box' : 'Away'], ['home', D ? (T('home').abbr || 'Home') + ' box' : 'Home'], ['team', 'Team stats'], ['line', 'By period'], ['pbp', 'Play-by-play'], ['notes', 'Notes']];
+  const TABS = [['ov', 'Overview'], ['tp', 'Talking points'], ['away', D ? (T('away').abbr || 'Away') + ' box' : 'Away'], ['home', D ? (T('home').abbr || 'Home') + ' box' : 'Home'], ['team', 'Team stats'], ['line', 'By period'], ['pbp', 'Play-by-play'], ['notes', 'Notes']];
   $('#tabs').innerHTML = TABS.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" onclick="tab='${k}';render()">${esc(l)}</button>`).join('');
   const b = $('#tabBody');
+  b.classList.toggle('full', tab === 'ov');
+  if (tab === 'ov') { b.innerHTML = overviewHTML(); return; }
   if (tab === 'notes') { if (!b.querySelector('#notes')) { b.innerHTML = `<textarea id="notes" placeholder="Storylines, records, pronunciations… saved for the whole crew"></textarea><div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span id="ns" style="color:var(--mute);font-size:12px"></span><button class="btn" onclick="saveNotes()">Save notes</button></div>`; $('#notes').oninput = () => { notesDirty = true; $('#ns').textContent = 'Not saved yet'; }; } if (!notesDirty) $('#notes').value = (D.game.ui.notes || {}).game || ''; return; }
   if (tab === 'tp') {
     const t = D.talking;
@@ -182,6 +207,55 @@ function renderTabs() {
       <table><tr><th>Scoring</th><th>Time</th><th>Score</th></tr>${D.scoring.slice().reverse().map(x => `<tr><td>${ab(x.side)} +${x.pts} ${esc(x.who)}</td><td>P${x.per} ${x.clock}</td><td>${x.away}-${x.home}</td></tr>`).join('')}</table>`;
   } else if (tab === 'pbp') b.innerHTML = `<div class="pbp">${D.log.slice().reverse().slice(0, 150).map(l => `<div class="${l.scored ? 'sc' : ''}"><small>P${l.per} ${l.clock} · ${ab('away')} ${l.away} - ${ab('home')} ${l.home}</small>${esc(l.desc)}</div>`).join('')}</div>`;
 }
+// ---------- overview: everything the old booth dashboard had
+function overviewHTML() {
+  const st = D.state, tm = D.team, L = D.leaders, A = 'away', H = 'home';
+  const pills = `<div class="pills"><span class="pill">Lead changes <b>${D.summary.leadChanges}</b></span><span class="pill">Ties <b>${D.summary.ties}</b></span><span class="pill">Largest lead · ${ab(A)} <b>${tm.away.largestLead}</b> · ${ab(H)} <b>${tm.home.largestLead}</b></span>${st.run && st.run.pts >= 6 ? `<span class="pill" style="border-color:var(--acc)">${ab(st.run.side)} run <b>${st.run.pts}-0</b></span>` : ''}</div>`;
+  // leaders
+  const CATS = [['pts', 'PTS'], ['reb', 'REB'], ['ast', 'AST'], ['stl', 'STL'], ['blk', 'BLK'], ['p3m', '3PM']];
+  const ldrCol = s => `<div><h4 style="color:${col(s)};filter:brightness(1.6)">${ab(s)} leaders</h4>${CATS.map(([c, lab]) => { const id = L[`${s}_${c}_id`]; return `<div class="lr" ${id ? `onclick="openPlayer('${s}','${esc(id)}')"` : ''}><span>${lab}</span><div>${id ? `#${esc(dn(id))} ${esc(last(s, id))}` : '—'}</div><b>${id ? esc(L[`${s}_${c}_value`]) : ''}</b></div>`; }).join('')}</div>`;
+  // team comparison with bars (bar length = share of the two teams' combined number)
+  const pctN = (m, a) => a ? m / a : 0;
+  const ROWS = [
+    ['FG%', t => `${t.fgm}-${t.fga} · ${pct(t.fgm, t.fga)}`, t => pctN(t.fgm, t.fga)], ['3PT', t => `${t.p3m}-${t.p3a}`, t => t.p3m], ['FT', t => `${t.ftm}-${t.fta}`, t => t.ftm],
+    ['Rebounds', t => t.reb, t => t.reb], ['Off. reb', t => t.oreb, t => t.oreb], ['Assists', t => t.ast, t => t.ast], ['Steals', t => t.stl, t => t.stl], ['Blocks', t => t.blk, t => t.blk],
+    ['Turnovers', t => t.to, t => t.to], ['Pts off TO', t => t.offTO, t => t.offTO], ['2nd chance', t => t.second, t => t.second], ['Paint', t => t.paint, t => t.paint], ['Bench', t => t.bench, t => t.bench], ['Fouls', t => t.pf, t => t.pf],
+  ];
+  const bar = (v, tot, s, left) => `<div class="bar ${left ? 'left' : ''}"><i style="width:${tot ? Math.round(100 * v / tot) : 0}%;background:${col(s)};filter:brightness(1.5)"></i></div>`;
+  const cmpRow = ([l, f, n]) => { const a = n(tm.away), h = n(tm.home), tot = Math.max(a + h, 0); return `<div class="cmp"><div class="v">${esc(f(tm.away))}</div>${bar(a, tot, A, true)}<div class="l">${l}</div>${bar(h, tot, H)}<div class="v r">${esc(f(tm.home))}</div></div>`; };
+  // possession
+  const mmss = v => v ? mm(v) : '—';
+  const ppp = t => t.poss ? (t.pts / t.poss).toFixed(2) : '—';
+  const avgLen = t => t.poss && t.top ? `${Math.round(t.top / t.poss)} s` : '—';
+  const clocked = D.game.plays.filter(p => p.clock !== undefined && p.clock !== null && p.clock !== '' && !['sub', 'note'].includes(p.type)).length;
+  const POSS = [['Time of poss.', t => mmss(t.top), t => t.top], ['Possessions', t => t.poss, t => t.poss], ['Pts / poss.', ppp, t => t.poss ? t.pts / t.poss : 0], ['Avg length', avgLen, t => t.poss ? t.top / t.poss : 0]];
+  // foul trouble: 3+ in the first half, 4+ any time, fouled out
+  const mx = D.game.config.foulOut || 5, half1 = st.per <= (D.game.config.periods || 4) / 2;
+  const trouble = [];
+  for (const s of [A, H]) for (const [id, p] of Object.entries(D.players[s])) if (p.pf >= mx - 1 || (half1 && p.pf >= mx - 2)) trouble.push({ s, id, p });
+  trouble.sort((a, b) => b.p.pf - a.p.pf);
+  // last scores
+  const last6 = D.scoring.slice(-8).reverse();
+  return `<div class="ovw">
+    <div class="sec">${pills}</div>
+    <div class="sec"><h3>Leaders</h3><div class="ldr2">${ldrCol(A)}${ldrCol(H)}</div></div>
+    <div class="sec"><h3>Team comparison <small>${ab(A)} · ${ab(H)}</small></h3>${ROWS.map(cmpRow).join('')}</div>
+    <div class="sec"><h3>Possession <small>${clocked} plays with a clock time</small></h3>${POSS.map(cmpRow).join('')}
+      <p class="note2">${tm.home.top + tm.away.top ? 'Time of possession comes from the clock on each play.' : 'Time of possession appears once plays are logged with the clock running.'} Possessions use the standard estimate: FGA − OREB + TO + 0.44 × FTA.</p></div>
+    <div class="sec"><h3>Foul trouble</h3>${trouble.length ? trouble.map(x => `<div class="ft" onclick="openPlayer('${x.s}','${esc(x.id)}')"><span class="tag" style="background:${col(x.s)}">${ab(x.s)}</span><b>#${esc(dn(x.id))} ${esc(last(x.s, x.id))}</b><span style="flex:1"></span><span style="color:${x.p.pf >= mx ? 'var(--bad)' : x.p.pf >= mx - 1 ? 'var(--warn)' : 'inherit'};font-weight:700">${x.p.pf >= mx ? 'FOULED OUT' : x.p.pf + ' fouls'}</span>${D.state.onCourt[x.s].includes(x.id) ? '<span style="color:#ffd07a;font-size:12px">on the floor</span>' : ''}</div>`).join('') : '<p style="color:var(--mute);margin:0">No one in foul trouble.</p>'}
+      <p class="note2">Team fouls: ${ab(A)} ${tm.away.foulsNow}${st.bonus.away ? ' (' + ab(A) + ' shooting ' + esc(st.bonus.away.toLowerCase()) + ')' : ''} · ${ab(H)} ${tm.home.foulsNow}${st.bonus.home ? ' (' + ab(H) + ' shooting ' + esc(st.bonus.home.toLowerCase()) + ')' : ''}</p></div>
+    <div class="sec"><h3>Last scores <button class="btn" onclick="copyTP()">Copy talking points</button></h3>${last6.length ? last6.map(x => `<div class="ls"><span style="color:var(--mute)">P${x.per} ${esc(x.clock)}</span><span class="tag" style="background:${col(x.side)};font:700 12px Oswald;padding:2px 7px;border-radius:5px;text-align:center">${ab(x.side)} +${x.pts}</span><span>${esc(x.who)}</span><b style="text-align:right">${x.away}-${x.home}</b></div>`).join('') : '<p style="color:var(--mute);text-align:center">No scoring yet.</p>'}</div>
+    <div class="sec"><h3>Talking points</h3>${D.talking.length ? `<ul class="tp">${D.talking.map(x => `<li>${esc(x.t)}</li>`).join('')}</ul>` : '<p style="color:var(--mute);margin:0">They appear as the game goes: runs, droughts, foul trouble, hot shooters, the bonus.</p>'}</div>
+  </div>`;
+}
+// copy works on the iPads too (they reach the computer over plain http, where the clipboard API is off)
+window.copyTP = () => {
+  const st = D.state, txt = [`${T('away').name} ${st.score.away}, ${T('home').name} ${st.score.home} · ${D.scorebug.period} ${fmtC(liveLeft())}`, ...D.talking.map(x => '• ' + x.t)].join('\n');
+  const done = () => toast('Talking points copied');
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(txt).then(done, fallback);
+  fallback();
+  function fallback() { const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, txt.length); try { document.execCommand('copy'); done(); } catch { toast('Could not copy'); } ta.remove(); }
+};
 window.saveNotes = async () => { await api('/api/notes', 'POST', { game: $('#notes').value }); notesDirty = false; $('#ns').textContent = 'Saved'; toast('Notes saved for everyone'); };
 window.openPlayer = (s, id) => { openP = { s, id }; drawPlayer(); $('#ov').classList.add('show'); };
 function drawPlayer() {
