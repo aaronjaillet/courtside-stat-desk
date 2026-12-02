@@ -9,7 +9,7 @@ Courtside Stat Desk for Mac
    If it asks to use your Documents folder or accept incoming network connections, click Allow.
 
 It opens in its own window. Keep it in the Dock for game night.
-Your game, Captivate files, logos and headshots are in Documents > Courtside Stat Desk.
+Your game, UNO settings, logos and headshots are in Documents > Courtside Stat Desk.
 It uses port 8788, so it can run at the same time as StatWoman (8787).
 
 iPad stats entry and announcer booth: press "Share" and scan the QR codes.

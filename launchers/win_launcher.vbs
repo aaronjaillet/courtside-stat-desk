@@ -1,5 +1,5 @@
 ' Courtside Stat Desk for Windows: starts Courtside Stat Desk in the background (no black window) and opens it in its own window.
-' Your game, Captivate files, logos and headshots are kept in Documents\Courtside Stat Desk.
+' Your game, UNO settings, logos and headshots are kept in Documents\Courtside Stat Desk.
 Option Explicit
 Dim sh, fso, here, appDir, docs, data, port, url, i, lnk, places, p, userRoot, userApp, resFile, t
 Set sh = CreateObject("WScript.Shell")

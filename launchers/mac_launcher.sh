@@ -1,6 +1,6 @@
 #!/bin/bash
 # Courtside Stat Desk for Mac: starts Courtside Stat Desk in the background (no Terminal window) and opens it in its own window.
-# Your game, Captivate files, logos and headshots are kept in Documents/Courtside Stat Desk.
+# Your game, UNO settings, logos and headshots are kept in Documents/Courtside Stat Desk.
 BUNDLED="$(cd "$(dirname "$0")/../Resources/app" && pwd)"
 USERAPP="$HOME/Library/Application Support/Courtside Stat Desk/app"   # updates download here
 DATA="$HOME/Documents/Courtside Stat Desk"

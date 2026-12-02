@@ -1,6 +1,6 @@
 # Courtside Stat Desk
 
-High school basketball stats for live broadcasts: iPad stats entry with a running game clock, an announcer booth screen, NewBlue Captivate data files, broadcast graphics and Stream Deck control. It's the basketball version of [StatWoman](https://github.com/aaronjaillet/statwoman).
+High school basketball stats for live broadcasts: iPad stats entry with a running game clock, an announcer booth screen, broadcast graphics for OBS, live UNO Overlays updates and Stream Deck control. It's the basketball version of [StatWoman](https://github.com/aaronjaillet/statwoman).
 
 ## Download
 
@@ -11,7 +11,7 @@ Both need [Node.js](https://nodejs.org) (LTS) installed once. Each zip has a *Re
 
 ## Updates
 
-Courtside Stat Desk checks this repo each time it opens and installs a newer version on its own. Your games, rosters, logos, headshots and Captivate files are never touched; they live in **Documents › Courtside Stat Desk**.
+Courtside Stat Desk checks this repo each time it opens and installs a newer version on its own. Your games, rosters, logos, headshots and UNO settings are never touched; they live in **Documents › Courtside Stat Desk**.
 
 ## What's here
 

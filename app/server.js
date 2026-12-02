@@ -6,7 +6,9 @@
  * - Announcer booth:      http://<this-computer>:8788/booth
  * - Graphics:             http://<this-computer>:8788/gfx
  * - Stream Deck buttons:  http://<this-computer>:8788/sd/...   (see /deck)
- * - NewBlue Captivate:    CSV / JSON / TXT files in ./output, rewritten on every play (and every second while the clock runs)
+ * - OBS:                  add /gfx as a Browser Source (1920x1080, transparent)
+ * - UNO Overlays:         live values pushed into your overlays.uno fields (set up at /uno)
+ * - CSV / JSON / TXT files in ./output for any other graphics tool, rewritten on every play
  * No internet and no npm install required.
  */
 const http = require('http');
@@ -73,18 +75,22 @@ let nextId = game.plays.reduce((m, p) => Math.max(m, Number(String(p.id).replace
 // The stats person runs a copy of the game clock (Space bar, the clock button or a Stream Deck key).
 // Every play is stamped with it, which gives minutes played, plus/minus and time of possession.
 function clockLeft() { const c = game.ui.clock; return c.running ? Math.max(0, c.left - (Date.now() - c.at) / 1000) : c.left; }
+let clockEpoch = 0;
 function clockSet(left, running) {
+  clockEpoch++;
   game.ui.clock = { running: !!running && left > 0, left: Math.max(0, Math.round(left * 10) / 10), at: Date.now() };
 }
 function clockInfo() { return { running: game.ui.clock.running, left: clockLeft(), serverNow: Date.now() }; }
 let clockTimer = null;
 function clockTick() {
-  // runs while the clock is running: stops it at 0:00 and keeps scorebug.csv / clock.txt live for Captivate
+  // runs while the clock is running: stops it at 0:00 and keeps scorebug.csv / clock.txt live and the UNO clock text current
   if (!game.ui.clock.running) return;
   const left = clockLeft();
   if (left <= 0) { clockSet(0, false); changed('clock reached 0:00'); return; }
   writeClockFiles();
+  if (Date.now() - lastUnoTick > 1000) { lastUnoTick = Date.now(); uno.sync(); }
 }
+let lastUnoTick = 0;
 function ensureClockTimer() { if (!clockTimer) { clockTimer = setInterval(clockTick, 250); clockTimer.unref(); } }
 
 let R = E.replay(game, { now: clockLeft() });
@@ -92,6 +98,7 @@ let saveTimer = null;
 function changed(reason) {
   R = E.replay(game, { now: clockLeft() });
   broadcast('state', payload());
+  uno.sync();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { save(); writeOutputs(); }, 60);
   if (reason) console.log(new Date().toLocaleTimeString(), reason);
@@ -272,6 +279,31 @@ function linescoreRow() {
   }
   return row;
 }
+
+// ---------------------------------------------------------------- UNO Overlays
+const UNO_SOURCES = [
+  ['Scoreboard', [['period', 'Period (1ST, 2ND… OT, FINAL)'], ['period_num', 'Period number'], ['clock', 'Clock text (7:42)'], ['clock_tenths', 'Clock text with tenths under a minute'], ['clock_minutes', 'Clock minutes (for UNO\'s own running clock)'], ['clock_seconds', 'Clock seconds (for UNO\'s own running clock)'], ['clock_control', 'Clock start/pause button (UNO\'s own clock)'], ['clock_running', 'Clock running (true/false)'], ['info', 'Info text (TIMEOUT, HALFTIME, FINAL, runs, your text)'], ['info_on', 'Info text showing (true/false)'], ['run', 'Run text (VHHS 8-0 RUN)'], ['last_play', 'Last play']]],
+  ...['home', 'away'].map(side => [side === 'home' ? 'Home team' : 'Away team', [['_name', 'Name'], ['_short', 'Scorebug name'], ['_abbr', 'Abbreviation'], ['_score', 'Score'], ['_fouls', 'Team fouls'], ['_bonus', 'Bonus text (BONUS / DOUBLE BONUS)'], ['_bonus_on', 'In the bonus (true/false)'], ['_to', 'Timeouts left'], ['_poss', 'Has the ball (true/false)'], ['_arrow', 'Has the arrow (true/false)'], ['_color', 'Color'], ['_logo_url', 'Logo (image URL)'], ['_fg', 'Field goals (made-att)'], ['_fg_pct', 'FG %'], ['_p3', '3PT (made-att)'], ['_reb', 'Rebounds'], ['_to_count', 'Turnovers'], ['_top_scorer', 'Top scorer (#2 HAYES 14)']].map(([k, l]) => [side + k, `${side === 'home' ? 'Home' : 'Away'}: ${l}`])]),
+  ['Lower third (featured player)', [['lt_show', 'Lower third on (true/false)'], ['lt_name', 'Full name'], ['lt_first', 'First name'], ['lt_last', 'Last name'], ['lt_number', 'Number'], ['lt_title', 'Title (#2 CARTER HAYES)'], ['lt_headline', 'Headline (TONIGHT / SHOOTING / DEFENSE)'], ['lt_line', 'Stat line'], ['lt_line2', 'Second line (min, fouls, +/-)'], ['lt_bio', 'Bio (G · Sr. · 6-2)'], ['lt_team', 'Team abbreviation'], ['lt_color', 'Team color'], ['lt_photo_url', 'Headshot (image URL)'], ['lt_logo_url', 'Team logo (image URL)'], ...[1, 2, 3, 4].flatMap(i => [['lt_label' + i, `Stat box ${i} label`], ['lt_value' + i, `Stat box ${i} value`]])]],
+];
+const absUrl = u => (u ? `http://localhost:${PORT}${u}` : '');
+function unoValues() {
+  const sb = scorebug(), fe = featuredData(), left = clockLeft(), s = R.state;
+  const whole = Math.ceil(left - 1e-6);
+  const v = {
+    period: sb.period, period_num: sb.period_num, clock: s.final ? '0:00' : `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`, clock_tenths: sb.clock,
+    clock_minutes: Math.floor(whole / 60), clock_seconds: whole % 60, clock_running: game.ui.clock.running, info: sb.info || sb.run, info_on: !!(sb.info || sb.run), run: sb.run, last_play: sb.last_play,
+    lt_show: !!fe.show, lt_name: fe.name, lt_first: fe.first, lt_last: fe.last, lt_number: fe.number, lt_title: fe.title, lt_headline: fe.headline, lt_line: fe.line, lt_line2: fe.line2, lt_bio: fe.bio, lt_team: fe.team_abbr, lt_color: fe.color, lt_photo_url: absUrl(fe.photo_url), lt_logo_url: absUrl(fe.logo_url),
+    _clockEpoch: clockEpoch, _board: game.ui.board || 'off',
+  };
+  for (let i = 1; i <= 4; i++) { v['lt_label' + i] = fe['label' + i]; v['lt_value' + i] = fe['value' + i]; }
+  for (const side of ['home', 'away']) {
+    const t = R.team[side], L = E.leaders(R, side).pts;
+    Object.assign(v, { [side + '_name']: sb[side + '_name'], [side + '_short']: sb[side + '_short'], [side + '_abbr']: sb[side + '_abbr'], [side + '_score']: sb[side + '_score'], [side + '_fouls']: sb[side + '_fouls'], [side + '_bonus']: sb[side + '_bonus'], [side + '_bonus_on']: !!sb[side + '_bonus'], [side + '_to']: sb[side + '_to'], [side + '_poss']: !!sb[side + '_poss'], [side + '_arrow']: !!sb[side + '_arrow'], [side + '_color']: sb[side + '_color'], [side + '_logo_url']: absUrl(sb[side + '_logo_url']), [side + '_fg']: `${t.fgm}-${t.fga}`, [side + '_fg_pct']: pctTxt(t.fgm, t.fga), [side + '_p3']: `${t.p3m}-${t.p3a}`, [side + '_reb']: t.reb, [side + '_to_count']: t.to, [side + '_top_scorer']: L ? `#${E.dn(L.num)} ${cap(lastName(rosterEntry(side, L.num).name))} ${L.v}`.replace(/\s+/g, ' ') : '' });
+  }
+  return v;
+}
+const uno = require('./uno')({ dataDir: DATA, values: () => unoValues(), log: m => console.log(new Date().toLocaleTimeString(), m) });
 
 // ---------------------------------------------------------------- outputs
 function csvCell(v) { const s = v === null || v === undefined ? '' : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
@@ -466,6 +498,10 @@ function streamDeck(cmd, q) {
     case 'endp': case 'period': { addPlay({ type: 'endp' }); return R.log[R.log.length - 1].desc; }
     case 'held': case 'jump': { addPlay({ type: 'held' }); return R.log[R.log.length - 1].desc; }
     case 'info': { game.ui.info = (q.get('text') || '').toUpperCase().slice(0, 24); changed('info'); return game.ui.info ? 'Info: ' + game.ui.info : 'Info cleared'; }
+    case 'uno': {
+      if (b === 'show' || b === 'hide') { uno.showHide(q.get('overlay') || q.get('name') || '', b === 'show'); return `UNO ${b}: ${q.get('overlay') || 'first overlay'}`; }
+      uno.sync(true); return 'UNO: sending everything again';
+    }
     case 'export': { writeOutputs(); fs.writeFileSync(path.join(OUT, 'boxscore.txt'), boxScore()); return 'Exported to output folder'; }
     default: return 'Unknown command';
   }
@@ -492,6 +528,10 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (p === '/api/state') return send(res, 200, payload());
+    if (p === '/api/uno' && req.method === 'GET') return send(res, 200, { config: uno.config, status: uno.status, sources: UNO_SOURCES, values: unoValues() });
+    if (p === '/api/uno/connect' && req.method === 'POST') { const b = await body(req); try { return send(res, 200, { ok: true, config: await uno.connect(b.url, b.team1) }); } catch (e) { return send(res, 200, { ok: false, error: e.message }); } }
+    if (p === '/api/uno/save' && req.method === 'POST') { const b = await body(req); uno.setConfig(b); return send(res, 200, { ok: true }); }
+    if (p === '/api/uno/sync' && req.method === 'POST') { await uno.sync(true); return send(res, 200, { ok: uno.status.ok, status: uno.status }); }
     if (p === '/api/clock' && req.method === 'POST') { const b = await body(req); return send(res, 200, { ok: true, text: clockAction(b.action, b.value) }); }
     if (p === '/api/play' && req.method === 'POST') { const b = await body(req); const pl = addPlay(b.play || b); return send(res, 200, { ok: true, id: pl.id, desc: (R.log.find(l => l.id === pl.id) || {}).desc }); }
     if (p.startsWith('/api/play/')) {
@@ -604,7 +644,7 @@ const server = http.createServer(async (req, res) => {
       if (fp.startsWith(ASSETS) && fs.existsSync(fp) && fs.statSync(fp).isFile()) return send(res, 200, fs.readFileSync(fp), MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream');
       return send(res, 404, 'not found', 'text/plain');
     }
-    const PAGES = { '/': '/index.html', '/deck': '/deck.html', '/announcer': '/announcer.html', '/booth': '/announcer.html', '/gfx': '/gfx.html' };
+    const PAGES = { '/': '/index.html', '/uno': '/uno.html', '/deck': '/deck.html', '/announcer': '/announcer.html', '/booth': '/announcer.html', '/gfx': '/gfx.html' };
     const file = PAGES[p] || p;
     const fp = path.join(ROOT, 'public', path.normalize(file).replace(/^(\.\.[/\\])+/, ''));
     if (fp.startsWith(path.join(ROOT, 'public')) && fs.existsSync(fp) && fs.statSync(fp).isFile()) return send(res, 200, fs.readFileSync(fp), MIME[path.extname(fp)] || 'application/octet-stream');
@@ -637,7 +677,8 @@ if (require.main === module) {
     for (const a of lan) console.log(`   iPad stats entry:  ${a}/\n   Announcer booth:   ${a}/booth`);
     if (!lan.length) console.log('   (Not on a network yet: join the gym Wi-Fi so the iPad and announcers can connect.)');
     console.log(`   Stream Deck: ${addresses()[0]}/deck   (button URLs)`);
-    console.log(`   NewBlue output folder: ${OUT}\n`);
+    console.log(`   OBS: add ${addresses()[0]}/gfx as a Browser Source · UNO Overlays: ${addresses()[0]}/uno`);
+    console.log(`   Data files: ${OUT}\n`);
   });
 }
 

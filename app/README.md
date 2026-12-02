@@ -1,6 +1,6 @@
-# Courtside Stat Desk — basketball stats for Stream Deck + NewBlue Captivate
+# Courtside Stat Desk — basketball stats for OBS, UNO Overlays and Stream Deck
 
-Courtside Stat Desk is StatWoman's basketball sibling. It runs on the broadcast computer. You enter stats on an iPad (or any touchscreen or laptop) on the same Wi-Fi, the announcers follow along on their own iPads, and the files NewBlue Captivate reads are rewritten after every play. It doesn't need internet in the gym, and the only thing to install is Node.js.
+Courtside Stat Desk is StatWoman's basketball sibling. It runs on the broadcast computer. You enter stats on an iPad (or any touchscreen or laptop) on the same Wi-Fi, the announcers follow along on their own iPads, and your graphics update after every play: Courtside's own graphics as an OBS Browser Source, and your **UNO Overlays** fields through UNO's API. Stats entry, the booth and the OBS graphics don't need internet; the UNO link does, because UNO is a cloud service. The only thing to install is Node.js.
 
 It uses port **8788**, so it can run at the same time as StatWoman (8787) during the football/basketball overlap.
 
@@ -59,18 +59,30 @@ The **booth screen** is read-only and updates live:
 - box scores, team stats, score by period, play-by-play and shared notes
 - tap a player for their full line, a **prep note** that's saved for the crew, and **Request graphic**. The request pops up on the stats screen under *Booth requests*.
 
-## Broadcast graphics
+## OBS
 
-Your Captivate templates read the CSV files in the **output** folder. `/deck` lists every file and column. The main ones are `scorebug.csv` (with a live clock), `featured.csv`, `team_stats.csv`, `home_players.csv` / `away_players.csv`, `oncourt.csv`, `leaders.csv` and `linescore.csv`. While the clock runs, `scorebug.csv` and `clock.txt` are rewritten four times a second.
-
-Courtside also has its own animated graphics at **http://<computer>:8788/gfx**, in the same Vestavia style as StatWoman's:
-- a **scorebug** with logos, a running clock (tenths under a minute), timeout pips, team fouls, a BONUS tag, the possession arrow, a ball indicator and an info tab (TIMEOUT VHHS, HALFTIME, FINAL, "VHHS 8-0 RUN", or your own text)
+Courtside's graphics are a transparent 1920×1080 web page at **http://localhost:8788/gfx**, in the same Vestavia style as StatWoman's. In OBS: **Sources › + › Browser**, paste the address, set Width **1920** and Height **1080**. It has:
+- a **scorebug** with logos, a running clock (tenths under a minute), timeout pips, team fouls, a BONUS tag, the possession arrow, a ball indicator, and an info tab (TIMEOUT VHHS, HALFTIME, FINAL, "VHHS 8-0 RUN", or your own text)
 - a **player lower third** (headshot or big number, bio, four stat boxes: PTS/REB/AST/FG, or shooting, or defense)
 - **full-screen boards:** team stats, game leaders, score by period, on the floor (both fives), each team's box score, and a shot chart
 
-Split it into sources with `?only=scorebug`, `?only=lower` or `?only=board`. Other options: `?pos=top`, `?runs=0`, `?autohide=8`, `?bg=00ff00`.
+Use only the parts you want with separate sources: `?only=scorebug`, `?only=lower` or `?only=board`. If your scorebug lives in UNO, you could add just the Courtside boards, for example. Other options: `?pos=top`, `?runs=0`, `?autohide=8`.
 
 **Logos and headshots:** `assets/logos/VHHS.png` (file name = team abbreviation) and `assets/headshots/VHHS/23.png` (folder = abbreviation, file = jersey number or last name).
+
+## UNO Overlays
+
+Courtside can fill in your existing UNO overlays (scoreboard, lower thirds, anything with fields) as the game happens.
+
+1. In UNO, open the overlay, press **Share** and copy the **API URL**.
+2. In Courtside, open **🟧 UNO** (or http://localhost:8788/uno), paste it, choose whether UNO's *Team 1* is home or away, and press **Connect & read fields**.
+3. Courtside lists every overlay and field and makes a first guess at what goes in each one (score, period, fouls, bonus, timeouts, possession, team names, colors, the featured player's name, number and stat line…). The *Will send* column shows the value right now. Change any guess, tick **Send live stats to UNO**, then **Save**.
+4. **Clock:** map *Clock minutes*, *Clock seconds* and *Clock start/pause* to the matching fields of a UNO scoreboard, and UNO runs its own smooth clock. Courtside sets the time and starts or pauses it each time you start, stop or correct the clock on the iPad. For a plain text clock field use *Clock text*, which updates once a second.
+5. **Show/hide:** each overlay can show itself *when the lower third is on* (good for a UNO player lower third: press a Courtside lower-third button and the UNO graphic fills in and animates in) or *when a full-screen board is on*, or you can keep controlling it in UNO or from the Stream Deck (`/sd/uno/show?overlay=NAME`).
+
+Only fields that changed are sent, one at a time. If UNO can't be reached, the UNO page shows the error and stats entry carries on as normal.
+
+**Other tools:** Courtside also writes the stats as CSV/JSON files in the **output** folder (scorebug, featured player, team stats, box scores, on the floor, leaders, score by period, plus `clock.txt` for an OBS text source). You don't need them for OBS or UNO, but they're there if you ever use vMix, H2R or NewBlue.
 
 ## Stream Deck
 
@@ -81,7 +93,9 @@ Open **http://localhost:8788/deck** for every button address, each with a Copy b
 - `/sd/board/team`, `/sd/board/leaders`, `/sd/board/linescore`, `/sd/board/lineups`, `/sd/board/shotchart`, `/sd/board/off`
 - `/sd/timeout?team=home`, `/sd/endp`, `/sd/undo`, `/sd/request`, `/sd/info?text=SENIOR%20NIGHT`
 
-The **graphic + animate in one press** Multi Action works the same as in StatWoman: the Courtside address, a 0.3 s delay, then your Captivate take button.
+- `/sd/uno/show?overlay=NAME`, `/sd/uno/hide?overlay=NAME`, `/sd/uno/sync`
+
+Courtside's OBS lower third animates in by itself when you press a lower-third button. A UNO lower third set to *show when the lower third is on* does too.
 
 ## After the game
 
@@ -90,12 +104,14 @@ The **graphic + animate in one press** Multi Action works the same as in StatWom
 ## Files
 
 ```
-server.js            local server, clock, Stream Deck endpoints, NewBlue output writer
+server.js            local server, clock, Stream Deck endpoints, data files
+uno.js               UNO Overlays sync (settings in uno.json in your data folder)
 engine.js            basketball rules + stats (replays the play log)
 update.js            self-updater (GitHub: aaronjaillet/courtside-stat-desk)
 public/index.html    stats entry          public/announcer.html  booth screen
-public/gfx.html      broadcast graphics   public/deck.html       Stream Deck & NewBlue reference
+public/gfx.html      OBS graphics         public/deck.html       Stream Deck, OBS & UNO reference
+public/uno.html      UNO field mapping
 assets/              logos/ and headshots/
-output/              files for Captivate (created on first run)
+output/              CSV/JSON data files (created on first run)
 games/               current.json + archived games
 ```

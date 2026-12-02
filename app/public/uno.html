@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/icons/entry-192.png"><title>Courtside Stat Desk — UNO Overlays</title>
+<style>
+body{margin:0;background:#0f1420;color:#e9eef8;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px 18px 60px}
+h1{margin:0 0 4px;font-size:26px}h2{margin:26px 0 8px;font-size:19px}
+p,li{color:#c9d3e6}.mut{color:#93a0bb}code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#0b0f19;padding:1px 5px;border-radius:4px}
+input,select{font:inherit;color:#e9eef8;background:#0b0f19;border:1px solid #2c3854;border-radius:8px;padding:8px 10px}
+button{font:inherit;cursor:pointer;border:1px solid #2c3854;background:#1f2840;color:#e9eef8;border-radius:9px;padding:8px 14px}
+button.on{background:#ff8a1f;border-color:#ff8a1f;color:#1b0d00;font-weight:700}
+.card{background:#171e2e;border:1px solid #2c3854;border-radius:14px;padding:14px;margin-top:14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #2c3854;padding:6px 8px;text-align:left;vertical-align:middle}th{color:#93a0bb;font-size:12px;text-transform:uppercase}
+td select{width:100%}
+.st{padding:8px 12px;border-radius:9px;margin-top:10px;font-weight:600}.st.ok{background:#123222;color:#7dffb0}.st.bad{background:#3d1a1d;color:#ff9a9f}.st.idle{background:#1f2840;color:#93a0bb}
+.val{color:#ffb35c;font-size:13px;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.ol{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+</style>
+</head>
+<body><main>
+<h1>UNO Overlays</h1>
+<p class="mut">Courtside sends live stats into the fields of your <b>overlays.uno</b> overlays: score, clock, fouls, bonus, timeouts, possession, and the featured player. Only changed fields are sent. UNO is a cloud service, so the broadcast computer needs internet for this part. Everything else in Courtside works without it.</p>
+<div class="card">
+  <b>1 · Connect</b>
+  <p class="mut" style="margin:6px 0 10px">In UNO, open your overlay (or control app), press <b>Share</b> and copy the <b>API URL</b> (it looks like <code>https://app.overlays.uno/apiv2/controlapps/…/api</code>). Paste it here. If you run several UNO overlays from one control app, one URL covers them all.</p>
+  <div class="row"><input id="url" style="flex:1;min-width:320px" placeholder="https://app.overlays.uno/apiv2/controlapps/…/api">
+    <label class="mut">Team 1 in UNO is <select id="team1"><option value="home">Home</option><option value="away">Away</option></select></label>
+    <button class="on" id="connect">Connect &amp; read fields</button></div>
+  <div class="st idle" id="st">Not connected</div>
+</div>
+<div id="ovs"></div>
+<div class="card" id="saveCard" style="display:none">
+  <div class="row"><label class="row"><input type="checkbox" id="enabled" style="width:20px;height:20px"> <b>Send live stats to UNO</b></label><span style="flex:1"></span><button id="sync">Send everything now</button><button class="on" id="save">Save</button></div>
+  <p class="mut" style="margin:8px 0 0">Clock: for UNO's own running clock, map <i>Clock minutes</i>, <i>Clock seconds</i> and <i>Clock start/pause</i>. Courtside sets the time and starts or pauses UNO's clock each time you start, stop or set the clock on the iPad. For a plain text clock field, use <i>Clock text</i> (updated once a second). Logos and headshots are sent as <code>http://localhost:8788/…</code> addresses, which show up in OBS on this computer.</p>
+</div>
+<h2>Stream Deck</h2>
+<p class="mut"><code>/sd/uno/show?overlay=NAME</code> and <code>/sd/uno/hide?overlay=NAME</code> show or hide a UNO overlay by name. <code>/sd/uno/sync</code> re-sends every field.</p>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let U = null;
+async function api(p, m = 'GET', b) { const r = await fetch(p, { method: m, headers: { 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }); return r.json(); }
+function status() {
+  const s = U.status, el = $('#st');
+  if (s.ok === true) { el.className = 'st ok'; el.textContent = `✓ Connected · ${s.sent} field updates sent · last at ${new Date(s.at).toLocaleTimeString()}`; }
+  else if (s.ok === false) { el.className = 'st bad'; el.textContent = '✗ ' + s.error; }
+  else { el.className = 'st idle'; el.textContent = U.config.overlays.length ? `${U.config.overlays.length} overlay(s) found${U.config.enabled ? '' : ' · sending is off'}` : 'Not connected'; }
+}
+function srcSelect(cur) {
+  return `<select><option value="">— not used —</option>${U.sources.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+}
+function draw() {
+  $('#url').value = U.config.url || ''; $('#team1').value = U.config.team1 || 'home'; $('#enabled').checked = !!U.config.enabled;
+  $('#saveCard').style.display = U.config.overlays.length ? '' : 'none';
+  $('#ovs').innerHTML = U.config.overlays.map(o => `<div class="card" data-id="${esc(o.id)}"><div class="ol"><b>2 · ${esc(o.name)}</b>
+      <label class="mut">Show this overlay <select class="sw"><option value="manual">myself (UNO / Stream Deck)</option><option value="always">always</option><option value="lower">when the lower third is on</option><option value="board">when a full-screen board is on</option></select></label></div>
+      ${o.fields.length ? `<table><tr><th>UNO field</th><th>Now in UNO</th><th>Courtside value</th><th>Will send</th></tr>${o.fields.map(f => `<tr data-f="${esc(f.id)}"><td>${esc(f.id)} <span class="mut" style="font-size:12px">${f.type}</span></td><td class="mut" style="font-size:13px">${esc(f.sample)}</td><td>${srcSelect(o.map[f.id] || '')}</td><td class="val"></td></tr>`).join('')}</table>` : '<p class="mut">UNO didn\'t list any fields for this overlay.</p>'}</div>`).join('');
+  U.config.overlays.forEach(o => { const c = document.querySelector(`[data-id="${CSS.escape(o.id)}"]`); c.querySelector('.sw').value = o.showWith || 'manual'; });
+  document.querySelectorAll('tr[data-f] select').forEach(s => s.onchange = preview);
+  preview(); status();
+}
+function preview() { document.querySelectorAll('tr[data-f]').forEach(tr => { const k = tr.querySelector('select').value; tr.querySelector('.val').textContent = k ? String(U.values[k] ?? '') : ''; }); }
+function collect() {
+  return { url: $('#url').value.trim(), team1: $('#team1').value, enabled: $('#enabled').checked, overlays: [...document.querySelectorAll('[data-id]')].map(c => ({ id: c.dataset.id, showWith: c.querySelector('.sw').value, map: Object.fromEntries([...c.querySelectorAll('tr[data-f]')].map(tr => [tr.dataset.f, tr.querySelector('select').value])) })) };
+}
+$('#connect').onclick = async () => {
+  $('#st').className = 'st idle'; $('#st').textContent = 'Connecting to UNO…';
+  const r = await api('/api/uno/connect', 'POST', { url: $('#url').value.trim(), team1: $('#team1').value });
+  if (!r.ok) { $('#st').className = 'st bad'; $('#st').textContent = '✗ ' + r.error; return; }
+  U = await api('/api/uno'); draw(); $('#st').className = 'st ok'; $('#st').textContent = `✓ Found ${U.config.overlays.length} overlay(s). Check each field's value below, tick "Send live stats to UNO", then Save.`;
+};
+$('#save').onclick = async () => { await api('/api/uno/save', 'POST', collect()); U = await api('/api/uno'); draw(); setTimeout(async () => { U = await api('/api/uno'); status(); }, 1500); };
+$('#sync').onclick = async () => { await api('/api/uno/save', 'POST', collect()); const r = await api('/api/uno/sync', 'POST'); U = await api('/api/uno'); draw(); };
+(async () => { U = await api('/api/uno'); draw(); setInterval(async () => { const n = await api('/api/uno'); U.status = n.status; U.values = n.values; status(); preview(); }, 3000); })();
+</script>
+</body>
+</html>
