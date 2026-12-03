@@ -62,7 +62,7 @@ function draw() {
   $('#url').value = U.config.url || ''; $('#team1').value = U.config.team1 || 'home'; $('#enabled').checked = !!U.config.enabled;
   $('#saveCard').style.display = U.config.overlays.length ? '' : 'none';
   $('#ovs').innerHTML = U.config.overlays.map(o => `<div class="card" data-id="${esc(o.id)}"><div class="ol"><b>2 · ${esc(o.name)}</b>
-      <label class="mut">Show this overlay <select class="sw"><option value="manual">myself (UNO / Stream Deck)</option><option value="always">always</option><option value="lower">when the lower third is on</option><option value="board">when a full-screen board is on</option></select></label></div>
+      <label class="mut">Show this overlay <select class="sw"><option value="manual">myself (UNO / Stream Deck)</option><option value="always">always</option><option value="scorebug">always, except while a graphic is on (scorebug)</option><option value="lower">when the lower third is on</option><option value="board">when a full-screen board is on</option></select></label></div>
       ${o.fields.length ? `<table><tr><th>UNO field</th><th>Now in UNO</th><th>Courtside value</th><th>Will send</th></tr>${o.fields.map(f => `<tr data-f="${esc(f.id)}"><td>${esc(f.id)} <span class="mut" style="font-size:12px">${f.type}</span></td><td class="mut" style="font-size:13px">${esc(f.sample)}</td><td>${srcSelect(o.map[f.id] || '')}</td><td class="val"></td></tr>`).join('')}</table>` : '<p class="mut">UNO didn\'t list any fields for this overlay.</p>'}</div>`).join('');
   U.config.overlays.forEach(o => { const c = document.querySelector(`[data-id="${CSS.escape(o.id)}"]`); c.querySelector('.sw').value = o.showWith || 'manual'; });
   document.querySelectorAll('tr[data-f] select').forEach(s => s.onchange = preview);

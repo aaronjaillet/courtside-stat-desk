@@ -49,7 +49,7 @@ fs.mkdirSync(GAMES, { recursive: true });
 
 // ---------------------------------------------------------------- game file
 const CURRENT = path.join(GAMES, 'current.json');
-const DEFAULT_CONFIG = { level: 'hs', arc: 'hs', plen: 8, otlen: 4, periods: 4, foulRule: 'quarter', toTotal: 5, foulOut: 5, autoStop: true, ourTeam: 'home' };
+const DEFAULT_CONFIG = { bugHide: 'any', level: 'hs', arc: 'hs', plen: 8, otlen: 4, periods: 4, foulRule: 'quarter', toTotal: 5, foulOut: 5, autoStop: true, ourTeam: 'home' };
 const DEFAULT_UI = () => ({ featured: { mode: 'clear' }, rotation: 0, board: 'off', requests: [], notes: { game: '', home: '', away: '' }, clock: { running: false, left: 8 * 60, at: Date.now() }, info: '' });
 let game = readJSON(CURRENT, null) || defaultGame();
 function defaultGame() {
@@ -230,12 +230,17 @@ function infoText() {
   if (!game.ui.clock.running && last && last.type === 'media') return 'MEDIA TIMEOUT';
   return '';
 }
+// true while a graphic the scorebug should step aside for is on (Setup › Scorebug during graphics)
+function graphicOn() {
+  const mode = game.config.bugHide || 'any', boardOn = (game.ui.board || 'off') !== 'off', lowerOn = !!(game.ui.featured && game.ui.featured.mode && game.ui.featured.mode !== 'clear');
+  return mode === 'never' ? false : mode === 'board' ? boardOn : (boardOn || lowerOn);
+}
 function scorebug() {
   const s = R.state, T = game.teams, left = clockLeft();
   const sb = {
     period: s.final ? 'FINAL' : s.perText, period_num: s.per, clock: s.final ? '' : E.fmtClock(left), clock_running: game.ui.clock.running ? 1 : 0,
     info: infoText(), last_play: (R.log[R.log.length - 1] || {}).desc || '',
-    arrow: s.arrow ? cap(T[s.arrow].abbr) : '', run: s.run && s.run.pts >= 6 ? `${cap(T[s.run.side].abbr)} ${s.run.text} RUN` : '',
+    show: graphicOn() ? 0 : 1, arrow: s.arrow ? cap(T[s.arrow].abbr) : '', run: s.run && s.run.pts >= 6 ? `${cap(T[s.run.side].abbr)} ${s.run.text} RUN` : '',
   };
   for (const side of ['home', 'away']) Object.assign(sb, {
     [side + '_name']: T[side].name, [side + '_abbr']: T[side].abbr, [side + '_short']: T[side].short || T[side].abbr, [side + '_score']: s.score[side],
@@ -312,7 +317,7 @@ function linescoreRow() {
 
 // ---------------------------------------------------------------- UNO Overlays
 const UNO_SOURCES = [
-  ['Scoreboard', [['period', 'Period (1ST, 2ND… OT, FINAL)'], ['period_num', 'Period number'], ['clock', 'Clock text (7:42)'], ['clock_tenths', 'Clock text with tenths under a minute'], ['clock_minutes', 'Clock minutes (for UNO\'s own running clock)'], ['clock_seconds', 'Clock seconds (for UNO\'s own running clock)'], ['clock_control', 'Clock start/pause button (UNO\'s own clock)'], ['clock_running', 'Clock running (true/false)'], ['info', 'Info text (TIMEOUT, HALFTIME, FINAL, runs, your text)'], ['info_on', 'Info text showing (true/false)'], ['run', 'Run text (VHHS 8-0 RUN)'], ['last_play', 'Last play']]],
+  ['Scoreboard', [['period', 'Period (1ST, 2ND… OT, FINAL)'], ['period_num', 'Period number'], ['clock', 'Clock text (7:42)'], ['clock_tenths', 'Clock text with tenths under a minute'], ['clock_minutes', 'Clock minutes (for UNO\'s own running clock)'], ['clock_seconds', 'Clock seconds (for UNO\'s own running clock)'], ['clock_control', 'Clock start/pause button (UNO\'s own clock)'], ['clock_running', 'Clock running (true/false)'], ['info', 'Info text (TIMEOUT, HALFTIME, FINAL, runs, your text)'], ['info_on', 'Info text showing (true/false)'], ['run', 'Run text (VHHS 8-0 RUN)'], ['scorebug_show', 'Scorebug showing (true/false; false while a graphic is on)'], ['last_play', 'Last play']]],
   ...['home', 'away'].map(side => [side === 'home' ? 'Home team' : 'Away team', [['_name', 'Name'], ['_short', 'Scorebug name'], ['_abbr', 'Abbreviation'], ['_score', 'Score'], ['_fouls', 'Team fouls'], ['_bonus', 'Bonus text (BONUS / DOUBLE BONUS)'], ['_bonus_on', 'In the bonus (true/false)'], ['_to', 'Timeouts left'], ['_poss', 'Has the ball (true/false)'], ['_arrow', 'Has the arrow (true/false)'], ['_color', 'Color'], ['_logo_url', 'Logo (image URL)'], ['_fg', 'Field goals (made-att)'], ['_fg_pct', 'FG %'], ['_p3', '3PT (made-att)'], ['_reb', 'Rebounds'], ['_to_count', 'Turnovers'], ['_top_scorer', 'Top scorer (#2 HAYES 14)']].map(([k, l]) => [side + k, `${side === 'home' ? 'Home' : 'Away'}: ${l}`])]),
   ['Lower third (featured player)', [['lt_show', 'Lower third on (true/false)'], ['lt_name', 'Full name'], ['lt_first', 'First name'], ['lt_last', 'Last name'], ['lt_number', 'Number'], ['lt_title', 'Title (#2 CARTER HAYES)'], ['lt_headline', 'Headline (TONIGHT / SHOOTING / DEFENSE)'], ['lt_line', 'Stat line'], ['lt_line2', 'Second line (min, fouls, +/-)'], ['lt_bio', 'Bio (G · Sr. · 6-2)'], ['lt_team', 'Team abbreviation'], ['lt_color', 'Team color'], ['lt_photo_url', 'Headshot (image URL)'], ['lt_logo_url', 'Team logo (image URL)'], ...[1, 2, 3, 4].flatMap(i => [['lt_label' + i, `Stat box ${i} label`], ['lt_value' + i, `Stat box ${i} value`]])]],
 ];
@@ -341,7 +346,8 @@ function unoValues() {
     period: sb.period, period_num: sb.period_num, clock: s.final ? '0:00' : `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`, clock_tenths: sb.clock,
     clock_minutes: Math.floor(whole / 60), clock_seconds: whole % 60, clock_running: game.ui.clock.running, info: sb.info || sb.run, info_on: !!(sb.info || sb.run), run: sb.run, last_play: sb.last_play,
     lt_show: !!fe.show, lt_name: fe.name, lt_first: fe.first, lt_last: fe.last, lt_number: fe.number, lt_title: fe.title, lt_headline: fe.headline, lt_line: fe.line, lt_line2: fe.line2, lt_bio: fe.bio, lt_team: fe.team_abbr, lt_color: fe.color, lt_photo_url: absUrl(fe.photo_url), lt_logo_url: absUrl(fe.logo_url),
-    _clockEpoch: clockEpoch, _board: game.ui.board || 'off',
+    _clockEpoch: clockEpoch, _board: game.ui.board || 'off', _graphicOn: graphicOn(),
+    scorebug_show: !graphicOn(),
   };
   for (let i = 1; i <= 4; i++) { v['lt_label' + i] = fe['label' + i]; v['lt_value' + i] = fe['value' + i]; }
   for (const side of ['home', 'away']) {

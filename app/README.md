@@ -78,6 +78,8 @@ Courtside's graphics are a transparent 1920×1080 web page at **http://localhost
 - a **player lower third** (headshot or big number, bio, four stat boxes: PTS/REB/AST/FG, or shooting, or defense)
 - **full-screen boards:** team stats, game leaders, score by period, on the floor (both fives), each team's box score, and a shot chart
 
+**Scorebug during graphics** (Setup): by default the scorebug steps aside while a lower third or full-screen board is on and comes back half a second after it clears. Choose *Hide for full-screen boards only* or *Always show* instead. A UNO scoreboard can follow the same rule: on the UNO page, set it to *always, except while a graphic is on*.
+
 Use only the parts you want with separate sources: `?only=scorebug`, `?only=lower` or `?only=board`. If your scorebug lives in UNO, you could add just the Courtside boards, for example. Other options: `?pos=top`, `?runs=0`, `?autohide=8`.
 
 **Logos and headshots:** `assets/logos/VHHS.png` (file name = team abbreviation) and `assets/headshots/VHHS/23.png` (folder = abbreviation, file = jersey number or last name).

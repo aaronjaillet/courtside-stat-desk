@@ -20,7 +20,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 /* ================= SCOREBUG ================= */
 #bug{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);display:flex;gap:12px;align-items:flex-start;transition:opacity .4s,transform .5s cubic-bezier(.2,.8,.2,1)}
 #bug.top{bottom:auto;top:40px}
-#bug.hide{opacity:0;transform:translateX(-50%) translateY(26px)}
+#bug.hide,#bug.gone{opacity:0;transform:translateX(-50%) translateY(26px)}
 .tp{display:flex;flex-direction:column;align-items:center}
 .tp .plate{width:372px;height:68px}
 .tp .lg{position:absolute;left:14px;top:50%;transform:translateY(-50%);height:62px;width:96px;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(0,0,0,.55))}
@@ -188,9 +188,10 @@ function renderL3() {
     if (!f.show) return;
     fillL3(f);
     requestAnimationFrame(() => requestAnimationFrame(() => { el.classList.remove('out'); el.classList.add('on'); }));
-    if (AUTOHIDE) l3Timer = setTimeout(() => { el.classList.add('out'); el.classList.remove('on'); }, AUTOHIDE * 1000);
+    l3Up = true; bugGate();
+    if (AUTOHIDE) l3Timer = setTimeout(() => { el.classList.add('out'); el.classList.remove('on'); l3Up = false; bugGate(); }, AUTOHIDE * 1000);
   };
-  if (el.classList.contains('on')) { el.classList.add('out'); el.classList.remove('on'); setTimeout(showNew, 700); } else showNew();
+  if (el.classList.contains('on')) { el.classList.add('out'); el.classList.remove('on'); if (!f.show) { l3Up = false; bugGate(); } setTimeout(showNew, 700); } else showNew();
 }
 const fsz = v => { const n = String(v ?? '').length; return n > 6 ? 24 : n > 4 ? 32 : n > 3 ? 38 : 46; };
 function fillL3(f, valuesOnly) {
@@ -282,7 +283,20 @@ function boardHTML(b) {
   return '';
 }
 
-function render() { renderBug(); renderL3(); renderBoard(); $('#l3').style.opacity = (D.game.ui.board || 'off') !== 'off' && ONLY.includes('board') ? 0 : 1; }
+// The scorebug steps aside while a graphic is on (Setup › Scorebug during graphics) and comes back once it has cleared.
+let l3Up = false, bugTimer = null;
+function bugGate() {
+  if (!D || !ONLY.includes('scorebug')) return;
+  const mode = D.game.config.bugHide || 'any';
+  const boardOn = (D.game.ui.board || 'off') !== 'off';
+  const lowerOn = ONLY.includes('lower') ? l3Up : !!D.featured.show; // a scorebug-only source goes by the server's lower-third state
+  const hide = mode === 'never' ? false : mode === 'board' ? boardOn : (boardOn || lowerOn);
+  const bug = $('#bug');
+  clearTimeout(bugTimer);
+  if (hide) bug.classList.add('gone');
+  else if (bug.classList.contains('gone')) bugTimer = setTimeout(() => bug.classList.remove('gone'), 500); // after the graphic has animated out
+}
+function render() { renderBug(); renderL3(); renderBoard(); bugGate(); $('#l3').style.opacity = (D.game.ui.board || 'off') !== 'off' && ONLY.includes('board') ? 0 : 1; }
 function connect() { const es = new EventSource('/events'); es.addEventListener('state', e => { D = JSON.parse(e.data); recv = Date.now(); render(); }); es.onerror = () => {}; }
 connect();
 </script>

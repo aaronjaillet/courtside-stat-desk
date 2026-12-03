@@ -135,7 +135,7 @@ module.exports = function makeUno({ dataDir, values, log }) {
         if (clockEdge) for (const [fid, key] of clockFields) if (key === 'clock_control') { await call({ command: 'ExecuteOverlayContentField', id: o.id, fieldId: fid, value: V.clock_running ? 'start' : 'pause' }); status.sent++; }
         // visibility tied to the lower third / a full-screen board
         if (o.showWith && o.showWith !== 'manual') {
-          const want = o.showWith === 'lower' ? !!V.lt_show : o.showWith === 'board' ? V._board !== 'off' : o.showWith === 'always' ? true : null;
+          const want = o.showWith === 'lower' ? !!V.lt_show : o.showWith === 'board' ? V._board !== 'off' : o.showWith === 'always' ? true : o.showWith === 'scorebug' ? !V._graphicOn : null;
           if (want !== null && (force || visible[o.id] !== want)) { await call({ command: want ? 'ShowOverlay' : 'HideOverlay', id: o.id }); visible[o.id] = want; status.sent++; }
         }
       }
