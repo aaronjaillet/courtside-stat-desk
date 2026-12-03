@@ -297,7 +297,8 @@ function bugGate() {
   else if (bug.classList.contains('gone')) bugTimer = setTimeout(() => bug.classList.remove('gone'), 500); // after the graphic has animated out
 }
 function render() { renderBug(); renderL3(); renderBoard(); bugGate(); $('#l3').style.opacity = (D.game.ui.board || 'off') !== 'off' && ONLY.includes('board') ? 0 : 1; }
-function connect() { const es = new EventSource('/events'); es.addEventListener('state', e => { D = JSON.parse(e.data); recv = Date.now(); render(); }); es.onerror = () => {}; }
+let loadedVersion = null;
+function connect() { const es = new EventSource('/events'); es.addEventListener('state', e => { D = JSON.parse(e.data); recv = Date.now(); const v = D.version && D.version.current; if (loadedVersion && v && v !== loadedVersion) { location.reload(); return; } loadedVersion = loadedVersion || v; render(); }); es.onerror = () => {}; }
 connect();
 </script>
 </body>

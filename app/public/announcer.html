@@ -476,7 +476,7 @@ function render() {
 }
 function connect() {
   const es = new EventSource('/events');
-  es.addEventListener('state', e => { D = JSON.parse(e.data); recv = Date.now(); $('#conn').textContent = 'live'; $('#conn').classList.remove('bad'); render(); });
+  es.addEventListener('state', e => { D = JSON.parse(e.data); recv = Date.now(); { const v = D.version && D.version.current; if (window._ver && v && v !== window._ver && !(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) { location.reload(); return; } window._ver = window._ver || v; } $('#conn').textContent = 'live'; $('#conn').classList.remove('bad'); render(); });
   es.onerror = () => { $('#conn').textContent = 'Reconnecting to the broadcast computer…'; $('#conn').classList.add('bad'); };
 }
 connect();
