@@ -246,7 +246,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
     <label class="f">Fouls to foul out<input id="cfgOut" type="number" style="width:70px"></label>
     <label class="f">Clock<select id="cfgStop"><option value="1">Stops on fouls, timeouts, violations</option><option value="0">Only stops when I stop it</option></select></label>
     <label class="f">Scorebug during graphics<select id="cfgBug"><option value="any">Hide for lower thirds and boards</option><option value="board">Hide for full-screen boards only</option><option value="never">Always show</option></select></label>
-    <label class="f">Lower thirds<select id="cfgL3"><option value="pop">Pop out of the scorebug (scorebug stays on)</option><option value="separate">Separate, above the scorebug</option></select></label>
+    <label class="f">Lower thirds<select id="cfgL3"><option value="stack">Scorebug stacks in the top right, lower third takes its spot</option><option value="pop">Pop out of the scorebug (scorebug stays on)</option><option value="separate">Separate, above the scorebug</option></select></label>
     <label class="f">Your team<select id="cfgOurs"><option value="home">Home</option><option value="away">Away</option></select></label>
   </div>
   <div class="row">
@@ -736,7 +736,7 @@ async function openSetup() {
   $('#setHome').append(teamForm('home')); $('#setAway').append(teamForm('away'));
   const c = D.game.config;
   $('#cfgLevel').value = c.level || 'hs'; $('#cfgArc').value = c.arc || 'hs';
-  $('#cfgPeriods').value = String(c.periods || 4); $('#cfgLen').value = c.plen; $('#cfgOT').value = c.otlen; $('#cfgTO').value = c.toTotal; $('#cfgFoul').value = c.foulRule; $('#cfgOut').value = c.foulOut; $('#cfgStop').value = c.autoStop === false ? '0' : '1'; $('#cfgOurs').value = c.ourTeam || 'home'; $('#cfgBug').value = c.bugHide || 'any'; $('#cfgL3').value = c.l3Style === 'separate' ? 'separate' : 'pop';
+  $('#cfgPeriods').value = String(c.periods || 4); $('#cfgLen').value = c.plen; $('#cfgOT').value = c.otlen; $('#cfgTO').value = c.toTotal; $('#cfgFoul').value = c.foulRule; $('#cfgOut').value = c.foulOut; $('#cfgStop').value = c.autoStop === false ? '0' : '1'; $('#cfgOurs').value = c.ourTeam || 'home'; $('#cfgBug').value = c.bugHide || 'any'; $('#cfgL3').value = ['pop', 'separate'].includes(c.l3Style) ? c.l3Style : 'stack';
   $('#setupInfo').innerHTML = `Data files folder: <b>${esc(D.outputDir)}</b><br>Open the entry app on another device at: ${D.addresses.map(a => `<b>${esc(a)}</b>`).join(' · ')}`;
   $('#setup').classList.add('show');
 }

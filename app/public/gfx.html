@@ -54,6 +54,27 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 #bug .tab{height:34px;display:flex;align-items:center;padding:0 18px;border-radius:0 0 8px 8px;font:800 15px Inter,sans-serif;letter-spacing:.1em;white-space:nowrap;transform-origin:top;transition:transform .35s}
 #bug .tab.off{transform:scaleY(0)}
 
+/* stacked scorebug in the top right while a lower third is up (Setup › Lower thirds › Stack the scorebug) */
+#stack{position:absolute;top:32px;right:40px;width:440px;opacity:0;transform:translateX(70px) scale(.9);transform-origin:100% 0;transition:transform .45s cubic-bezier(.34,1.45,.64,1),opacity .25s}
+#stack.on{opacity:1;transform:none;transition-delay:.15s}
+#stack .box{border-radius:10px;overflow:hidden;background:var(--band);box-shadow:var(--shadow)}
+#stack .row{height:66px;display:flex;align-items:center;border-bottom:1px solid rgba(255,255,255,.08);opacity:1;transform:none;animation:none;grid-template-columns:none}
+#stack .lg{width:66px;height:66px;flex:none;display:flex;align-items:center;justify-content:center}
+#stack .lg img{width:50px;height:50px;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+#stack .lg span{font-size:22px;font-weight:800}
+#stack .who{flex:1;min-width:0;padding-left:8px;display:flex;flex-direction:column;gap:7px}
+#stack .who b{font-size:28px;font-weight:700;line-height:1;white-space:nowrap;overflow:hidden}
+#stack .tos{display:flex;gap:4px}#stack .tos i{width:16px;height:4px;background:#fff}#stack .tos i.u{background:rgba(255,255,255,.28)}
+#stack .fc{width:46px;display:flex;flex-direction:column;align-items:center;gap:2px}
+#stack .fc b{font-size:22px;font-weight:800;line-height:1;padding:0 6px}#stack .fc.b b{background:#fff}
+#stack .fc span{font:700 9px Inter,sans-serif;letter-spacing:.05em;color:var(--muted);white-space:nowrap}#stack .fc.b span{color:#fff;font-weight:800}
+#stack .ps{width:18px;display:flex;justify-content:center}#stack .ps span{width:18px;height:18px;display:flex;align-items:center;justify-content:center;background:#fff;color:var(--ink);font:800 12px Inter,sans-serif}
+#stack .sc{width:84px;text-align:right;padding-right:16px;font-size:54px;font-weight:800;line-height:1}
+#stack .foot{height:48px;display:flex;align-items:center;justify-content:center}
+#stack .pill{display:flex;align-items:center;gap:10px;padding:2px 14px;white-space:nowrap}
+#stack .pill .q{font-size:20px;font-weight:700}#stack .pill .clk{font-size:32px;font-weight:800;line-height:1.05}#stack .pill .arr{font-size:11px;color:#5f6368}
+#stack .tab{margin:0 auto;width:max-content;height:30px;display:flex;align-items:center;padding:0 14px;border-radius:0 0 8px 8px;font:800 13px Inter,sans-serif;letter-spacing:.1em}
+
 /* ================= LOWER THIRD ================= */
 #l3{position:absolute;left:110px;bottom:214px;width:1300px;height:184px;transition:opacity .3s;--tc:#1f3a93}
 #l3 .ph{position:absolute;left:0;top:-160px;width:300px;height:300px;z-index:2;opacity:0;transform:translateY(40px) scale(.94);transform-origin:50% 100%;transition:opacity .35s,transform .5s cubic-bezier(.34,1.45,.64,1);transition-delay:.35s}
@@ -94,6 +115,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 #l3.pop .bot{top:-36px;left:auto;right:24px;height:36px;border-radius:8px 8px 0 0}
 #l3.pop.topbug .bot{top:150px;border-radius:0 0 8px 8px}
 #l3.pop.text .top{right:0;min-width:0}
+#l3.pop.low{bottom:80px}#l3.pop.low.on{transition-delay:.25s}
 
 /* ================= FULL-SCREEN BOARD ================= */
 #board{position:absolute;left:50%;top:45%;width:1400px;transform:translate(-50%,-50%) scale(.96);opacity:0;transition:opacity .4s,transform .5s cubic-bezier(.2,.8,.2,1)}
@@ -145,6 +167,7 @@ table.bx tr{opacity:0;animation:rowIn .45s forwards}
   <div id="board"></div>
   <div id="l3"></div>
   <div id="bug" class="hide"></div>
+  <div id="stack"></div>
 </div>
 <script>
 const Q = new URLSearchParams(location.search);
@@ -195,11 +218,13 @@ function renderBug() {
       <div class="tabw"><div class="tab ${info ? '' : 'off'}" style="${tabStyle}">${esc(info || '')}</div></div>
       ${tos('home')}<div style="width:22px"></div><div style="flex:1"></div><div style="width:112px"></div></div>`;
   $('#bug').classList.remove('hide');
+  const row = s => `<div class="row" style="background:linear-gradient(90deg,${col(s)} 0%,${col(s)} 28%,${rgba(col(s), 0)} 78%)">${logoBox(s, 'lg')}<div class="who"><b>${shortName(s)}</b>${tos(s)}</div>${fouls(s)}${ps(s)}<span class="sc">${st.score[s]}</span></div>`;
+  $('#stack').innerHTML = `<div class="box">${row('away')}${row('home')}<div class="foot"><div class="pill pillbox"><span class="arr">${st.arrow === 'away' && !st.final ? '◀' : ''}</span><span class="q">${q}</span>${st.final ? '' : `<span class="clk" id="sclk">${fmtC(liveLeft())}</span>`}<span class="arr">${st.arrow === 'home' && !st.final ? '▶' : ''}</span></div></div></div>${info ? `<div class="tab" style="${tabStyle}">${esc(info)}</div>` : ''}`;
   const now = st.score.home + '-' + st.score.away;
   if (lastScore && lastScore !== now) { const [h, a] = lastScore.split('-').map(Number); if (st.score.home !== h) $('#sc-home').classList.add('flash'); if (st.score.away !== a) $('#sc-away').classList.add('flash'); }
   lastScore = now;
 }
-setInterval(() => { if (D && !D.state.final && $('#clk')) $('#clk').textContent = fmtC(liveLeft()); }, 100);
+setInterval(() => { if (!D || D.state.final) return; const t = fmtC(liveLeft()); if ($('#clk')) $('#clk').textContent = t; if ($('#sclk')) $('#sclk').textContent = t; }, 100);
 
 // ---------- lower third
 function renderL3() {
@@ -315,17 +340,21 @@ function boardHTML(b) {
 let l3Up = false, bugTimer = null;
 function bugGate() {
   if (!D || !ONLY.includes('scorebug')) return;
-  const mode = D.game.config.bugHide || 'any';
+  const mode = D.game.config.bugHide || 'any', style = l3Style();
   const boardOn = (D.game.ui.board || 'off') !== 'off';
-  const pop = D.game.config.l3Style !== 'separate'; // a lower third that pops out of the scorebug keeps it on
-  const lowerOn = pop ? false : ONLY.includes('lower') ? l3Up : !!D.featured.show; // a scorebug-only source goes by the server's lower-third state
-  const hide = mode === 'never' ? false : mode === 'board' ? boardOn : (boardOn || lowerOn);
-  const bug = $('#bug');
+  const lowerUp = ONLY.includes('lower') ? l3Up : !!D.featured.show; // a scorebug-only source goes by the server's lower-third state
+  const boardHide = mode === 'never' ? false : boardOn;
+  const stackOn = style === 'stack' && lowerUp && !boardHide; // the scorebug moves to the top right, stacked, while a lower third is up
+  const hide = stackOn || boardHide || (style === 'separate' && mode === 'any' && lowerUp); // a lower third that pops out of the scorebug keeps it on
+  const bug = $('#bug'), stack = $('#stack');
   clearTimeout(bugTimer);
   if (hide) bug.classList.add('gone');
-  else if (bug.classList.contains('gone')) bugTimer = setTimeout(() => bug.classList.remove('gone'), 500); // after the graphic has animated out
+  if (stackOn) stack.classList.add('on');
+  if (!hide && bug.classList.contains('gone')) bugTimer = setTimeout(() => { bug.classList.remove('gone'); stack.classList.remove('on'); }, 500); // after the graphic has animated out
+  else if (!stackOn) stack.classList.remove('on');
 }
-function render() { renderBug(); renderL3(); renderBoard(); bugGate(); const l3 = $('#l3'); l3.classList.toggle('pop', D.game.config.l3Style !== 'separate'); l3.classList.toggle('topbug', Q.get('pos') === 'top'); l3.style.opacity = (D.game.ui.board || 'off') !== 'off' && ONLY.includes('board') ? 0 : ''; }
+const l3Style = () => ['pop', 'separate'].includes(D.game.config.l3Style) ? D.game.config.l3Style : 'stack';
+function render() { renderBug(); renderL3(); renderBoard(); bugGate(); const l3 = $('#l3'); l3.classList.toggle('pop', l3Style() !== 'separate'); l3.classList.toggle('low', l3Style() === 'stack'); l3.classList.toggle('topbug', l3Style() === 'pop' && Q.get('pos') === 'top'); l3.style.opacity = (D.game.ui.board || 'off') !== 'off' && ONLY.includes('board') ? 0 : ''; }
 let loadedVersion = null;
 function connect() { const es = new EventSource('/events'); es.addEventListener('state', e => { D = JSON.parse(e.data); recv = Date.now(); const v = D.version && D.version.current; if (loadedVersion && v && v !== loadedVersion) { location.reload(); return; } loadedVersion = loadedVersion || v; render(); }); es.onerror = () => {}; }
 connect();
