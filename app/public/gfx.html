@@ -106,7 +106,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 .row .lab{font-size:17px;text-align:center}
 .row .v.l{color:var(--dim)}
 @keyframes rowIn{to{opacity:1;transform:none}}
-.ldr{display:grid;grid-template-columns:1fr 1fr;gap:34px;padding-top:8px}
+.ldr{display:grid;grid-template-columns:1fr 1fr;gap:80px;padding-top:8px}
 .lp{display:flex;align-items:center;gap:18px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.08);opacity:0;animation:rowIn .45s forwards}
 .lp .n{width:70px;height:64px;flex:none;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:800;position:relative;overflow:hidden;border-radius:8px}
 .lp .n img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -115,6 +115,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 .lp .ln{font-size:22px;font-weight:600;color:#d7dade;text-transform:uppercase}
 .lp .big{margin-left:auto;font-size:54px;font-weight:800}
 .mir .lp{flex-direction:row-reverse;text-align:right}
+.mir .lp .big{margin-left:0;margin-right:auto}
 table.bx{width:100%;border-collapse:collapse;text-transform:uppercase}
 table.bx th{font:700 15px Inter,sans-serif;color:var(--muted);letter-spacing:.08em;padding:8px 8px;text-align:center}
 table.bx td{font-size:27px;font-weight:700;color:#d7dade;padding:3px 8px;text-align:center;border-bottom:1px solid rgba(255,255,255,.08)}
@@ -272,7 +273,7 @@ function boardHTML(b) {
   }
   if (b === 'leaders') {
     const L = D.leaders, CAT = { pts: 'Points', reb: 'Rebounds', ast: 'Assists', p3m: '3-pointers' };
-    const colm = s => `<div>` + ['pts', 'reb', 'ast', 'p3m'].map((c, i) => {
+    const colm = s => `<div class="${s === 'home' ? 'mir' : ''}">` + ['pts', 'reb', 'ast', 'p3m'].map((c, i) => {
       const num = L[`${s}_${c}_number`]; if (!num) return '';
       const ph = (D.photos[s] || {})[L[`${s}_${c}_id`]]; const nm = String(L[`${s}_${c}_name`] || '');
       return `<div class="lp" style="animation-delay:${.09 * i + .3}s"><div class="n" style="${tplate(col(s))}">${ph ? `<img src="${ph}">` : `<span>${esc(num)}</span>`}</div><div><div class="cat">${CAT[c]}</div><div class="who">${nm.startsWith('#') ? esc(nm) : `#${esc(num)} ${esc(nm)}`}</div><div class="ln">${esc(L[`${s}_${c}_line`])}</div></div><div class="big">${esc(L[`${s}_${c}_value`])}</div></div>`;
