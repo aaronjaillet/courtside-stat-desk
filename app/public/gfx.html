@@ -114,6 +114,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 .lp .who{font-size:32px;line-height:1.02;font-weight:800;text-transform:uppercase}
 .lp .ln{font-size:22px;font-weight:600;color:#d7dade;text-transform:uppercase}
 .lp .big{margin-left:auto;font-size:54px;font-weight:800}
+.mir .lp{flex-direction:row-reverse;text-align:right}
 table.bx{width:100%;border-collapse:collapse;text-transform:uppercase}
 table.bx th{font:700 15px Inter,sans-serif;color:var(--muted);letter-spacing:.08em;padding:8px 8px;text-align:center}
 table.bx td{font-size:27px;font-weight:700;color:#d7dade;padding:3px 8px;text-align:center;border-bottom:1px solid rgba(255,255,255,.08)}
@@ -285,7 +286,7 @@ function boardHTML(b) {
     return boardHead('Score by period', sub) + body(`<table class="bx lsc"><tr><th></th>${hd}<th>T</th></tr>${row('away', 0)}${row('home', 1)}</table><div class="row" style="animation-delay:.8s;margin-top:10px"><div class="v">${D.summary.leadChanges}</div><div class="lab">Lead changes · Ties</div><div class="v">${D.summary.ties}</div></div>`);
   }
   if (b === 'lineups') {
-    const colm = s => `<div>` + D.state.onCourt[s].map((id, i) => { const p = D.players[s][id] || {}; const ph = (D.photos[s] || {})[id]; const r = (T(s).roster || []).find(x => String(x.id || x.num) === id) || {}; return `<div class="lp" style="animation-delay:${.08 * i + .3}s"><div class="n" style="${tplate(col(s))}">${ph ? `<img src="${ph}">` : `<span>${esc(dn(id))}</span>`}</div><div><div class="cat">${esc([r.pos, r.yr, r.ht].filter(Boolean).join(' · '))}</div><div class="who">#${esc(dn(id))} ${esc(r.name || '')}</div><div class="ln">${p.pts || 0} PTS · ${p.reb || 0} REB · ${p.ast || 0} AST · ${p.pf || 0} PF</div></div></div>`; }).join('') + '</div>';
+    const colm = s => `<div class="${s === 'home' ? 'mir' : ''}">` + D.state.onCourt[s].map((id, i) => { const p = D.players[s][id] || {}; const ph = (D.photos[s] || {})[id]; const r = (T(s).roster || []).find(x => String(x.id || x.num) === id) || {}; return `<div class="lp" style="animation-delay:${.08 * i + .3}s"><div class="n" style="${tplate(col(s))}">${ph ? `<img src="${ph}">` : `<span>${esc(dn(id))}</span>`}</div><div><div class="cat">${esc([r.pos, r.yr, r.ht].filter(Boolean).join(' · '))}</div><div class="who">#${esc(dn(id))} ${esc(r.name || '')}</div><div class="ln">${p.pts || 0} PTS · ${p.reb || 0} REB · ${p.ast || 0} AST · ${p.pf || 0} PF</div></div></div>`; }).join('') + '</div>';
     return boardHead('On the floor', sub) + body(`<div class="ldr">${colm('away')}${colm('home')}</div>`);
   }
   if (b === 'shotchart') {
