@@ -22,19 +22,20 @@ td select{width:100%}
 </head>
 <body><main>
 <h1>UNO Overlays</h1>
-<p class="mut">Courtside sends live stats into the fields of your <b>overlays.uno</b> overlays: score, clock, fouls, bonus, timeouts, possession, and the featured player. Only changed fields are sent. UNO is a cloud service, so the broadcast computer needs internet for this part. Everything else in Courtside works without it.</p>
+<p class="mut">Courtside sends live stats into the fields of your <b>overlays.uno</b> overlays: score, clock, fouls, bonus, timeouts, possession, and the featured player. Only changed fields are sent. UNO is a cloud service, so the computer running Courtside needs internet for this part. Everything else in Courtside works without it.</p>
 <div class="card">
   <b>1 · Connect</b>
   <p class="mut" style="margin:6px 0 10px">In UNO, open your overlay (or control app), press <b>Share</b> and copy the <b>API URL</b> (it looks like <code>https://app.overlays.uno/apiv2/controlapps/…/api</code>). Paste it here. If you run several UNO overlays from one control app, one URL covers them all.</p>
   <div class="row"><input id="url" style="flex:1;min-width:320px" placeholder="https://app.overlays.uno/apiv2/controlapps/…/api">
     <label class="mut">Team 1 in UNO is <select id="team1"><option value="home">Home</option><option value="away">Away</option></select></label>
     <button class="on" id="connect">Connect &amp; read fields</button></div>
+  <div class="row" style="margin-top:10px"><label class="mut">Logos and photos are sent from <select id="imgBase"></select></label><span class="mut" id="imgNote" style="font-size:13px"></span></div>
   <div class="st idle" id="st">Not connected</div>
 </div>
 <div id="ovs"></div>
 <div class="card" id="saveCard" style="display:none">
   <div class="row"><label class="row"><input type="checkbox" id="enabled" style="width:20px;height:20px"> <b>Send live stats to UNO</b></label><span style="flex:1"></span><button id="sync">Send everything now</button><button class="on" id="save">Save</button></div>
-  <p class="mut" style="margin:8px 0 0">Clock: for UNO's own running clock, map <i>Clock minutes</i>, <i>Clock seconds</i> and <i>Clock start/pause</i>. Courtside sets the time and starts or pauses UNO's clock each time you start, stop or set the clock on the iPad. For a plain text clock field, use <i>Clock text</i> (updated once a second). Logos and headshots are sent as <code>http://localhost:8788/…</code> addresses, which show up in OBS on this computer.</p>
+  <p class="mut" style="margin:8px 0 0">Clock: for UNO's own running clock, map <i>Clock minutes</i>, <i>Clock seconds</i> and <i>Clock start/pause</i>. Courtside sets the time and starts or pauses UNO's clock each time you start, stop or set the clock on the iPad. For a plain text clock field, use <i>Clock text</i> (updated once a second). Logos and headshots are sent as web addresses on this computer (the <i>Logos and photos</i> menu above). Pick an address the OBS computer can reach: the network address works whether OBS is on this computer or another one on the same network; <code>localhost</code> only works when OBS runs here.</p>
 </div>
 <h2>Stream Deck</h2>
 <p class="mut"><code>/sd/uno/show?overlay=NAME</code> and <code>/sd/uno/hide?overlay=NAME</code> show or hide a UNO overlay by name. <code>/sd/uno/sync</code> re-sends every field.</p>
@@ -54,6 +55,10 @@ function srcSelect(cur) {
   return `<select><option value="">— not used —</option>${U.sources.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</optgroup>`).join('')}</select>`;
 }
 function draw() {
+  const ib = $('#imgBase'); const cur = U.config.imageBase || 'auto';
+  ib.innerHTML = `<option value="auto">Automatic: ${esc(U.imageBases[0] || 'localhost')}</option>` + U.imageBases.map(a => `<option value="${esc(a)}">${esc(a)}${/localhost/.test(a) ? ' (only OBS on this computer)' : ''}</option>`).join('');
+  ib.value = [...ib.options].some(o => o.value === cur) ? cur : 'auto';
+  $('#imgNote').textContent = /localhost/.test(U.imageBase) ? 'OBS must run on this computer to show them.' : 'Works for OBS on this computer or another one on the same network.';
   $('#url').value = U.config.url || ''; $('#team1').value = U.config.team1 || 'home'; $('#enabled').checked = !!U.config.enabled;
   $('#saveCard').style.display = U.config.overlays.length ? '' : 'none';
   $('#ovs').innerHTML = U.config.overlays.map(o => `<div class="card" data-id="${esc(o.id)}"><div class="ol"><b>2 · ${esc(o.name)}</b>
@@ -65,7 +70,7 @@ function draw() {
 }
 function preview() { document.querySelectorAll('tr[data-f]').forEach(tr => { const k = tr.querySelector('select').value; tr.querySelector('.val').textContent = k ? String(U.values[k] ?? '') : ''; }); }
 function collect() {
-  return { url: $('#url').value.trim(), team1: $('#team1').value, enabled: $('#enabled').checked, overlays: [...document.querySelectorAll('[data-id]')].map(c => ({ id: c.dataset.id, showWith: c.querySelector('.sw').value, map: Object.fromEntries([...c.querySelectorAll('tr[data-f]')].map(tr => [tr.dataset.f, tr.querySelector('select').value])) })) };
+  return { url: $('#url').value.trim(), team1: $('#team1').value, imageBase: $('#imgBase').value, enabled: $('#enabled').checked, overlays: [...document.querySelectorAll('[data-id]')].map(c => ({ id: c.dataset.id, showWith: c.querySelector('.sw').value, map: Object.fromEntries([...c.querySelectorAll('tr[data-f]')].map(tr => [tr.dataset.f, tr.querySelector('select').value])) })) };
 }
 $('#connect').onclick = async () => {
   $('#st').className = 'st idle'; $('#st').textContent = 'Connecting to UNO…';

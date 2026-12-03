@@ -91,6 +91,8 @@ Courtside can fill in your existing UNO overlays (scoreboard, lower thirds, anyt
 4. **Clock:** map *Clock minutes*, *Clock seconds* and *Clock start/pause* to the matching fields of a UNO scoreboard, and UNO runs its own smooth clock. Courtside sets the time and starts or pauses it each time you start, stop or correct the clock on the iPad. For a plain text clock field use *Clock text*, which updates once a second.
 5. **Show/hide:** each overlay can show itself *when the lower third is on* (good for a UNO player lower third: press a Courtside lower-third button and the UNO graphic fills in and animates in) or *when a full-screen board is on*, or you can keep controlling it in UNO or from the Stream Deck (`/sd/uno/show?overlay=NAME`).
 
+**Logos and headshots** go to UNO as web addresses on the Courtside computer. By default that's its network address, so they show up whether OBS runs on the same computer or another one on the network; the *Logos and photos are sent from* menu on the UNO page lets you pick a different address (for example when the computer has a VPN).
+
 Only fields that changed are sent, one at a time. If UNO can't be reached, the UNO page shows the error and stats entry carries on as normal.
 
 **Other tools:** Courtside also writes the stats as CSV/JSON files in the **output** folder (scorebug, featured player, team stats, box scores, on the floor, leaders, score by period, plus `clock.txt` for an OBS text source). You don't need them for OBS or UNO, but they're there if you ever use vMix, H2R or NewBlue.

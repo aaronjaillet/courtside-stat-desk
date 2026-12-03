@@ -316,7 +316,24 @@ const UNO_SOURCES = [
   ...['home', 'away'].map(side => [side === 'home' ? 'Home team' : 'Away team', [['_name', 'Name'], ['_short', 'Scorebug name'], ['_abbr', 'Abbreviation'], ['_score', 'Score'], ['_fouls', 'Team fouls'], ['_bonus', 'Bonus text (BONUS / DOUBLE BONUS)'], ['_bonus_on', 'In the bonus (true/false)'], ['_to', 'Timeouts left'], ['_poss', 'Has the ball (true/false)'], ['_arrow', 'Has the arrow (true/false)'], ['_color', 'Color'], ['_logo_url', 'Logo (image URL)'], ['_fg', 'Field goals (made-att)'], ['_fg_pct', 'FG %'], ['_p3', '3PT (made-att)'], ['_reb', 'Rebounds'], ['_to_count', 'Turnovers'], ['_top_scorer', 'Top scorer (#2 HAYES 14)']].map(([k, l]) => [side + k, `${side === 'home' ? 'Home' : 'Away'}: ${l}`])]),
   ['Lower third (featured player)', [['lt_show', 'Lower third on (true/false)'], ['lt_name', 'Full name'], ['lt_first', 'First name'], ['lt_last', 'Last name'], ['lt_number', 'Number'], ['lt_title', 'Title (#2 CARTER HAYES)'], ['lt_headline', 'Headline (TONIGHT / SHOOTING / DEFENSE)'], ['lt_line', 'Stat line'], ['lt_line2', 'Second line (min, fouls, +/-)'], ['lt_bio', 'Bio (G · Sr. · 6-2)'], ['lt_team', 'Team abbreviation'], ['lt_color', 'Team color'], ['lt_photo_url', 'Headshot (image URL)'], ['lt_logo_url', 'Team logo (image URL)'], ...[1, 2, 3, 4].flatMap(i => [['lt_label' + i, `Stat box ${i} label`], ['lt_value' + i, `Stat box ${i} value`]])]],
 ];
-const absUrl = u => (u ? `http://localhost:${PORT}${u}` : '');
+// Logos and headshots go to UNO as full web addresses. The overlay is drawn by OBS, which may be on another computer,
+// so the default is this computer's network address (localhost only works when OBS runs here). Chosen on the /uno page.
+function lanAddresses() {
+  const list = [];
+  for (const [name, ifs] of Object.entries(os.networkInterfaces())) for (const i of ifs || []) {
+    if (i.family !== 'IPv4' || i.internal || /^169\.254\./.test(i.address)) continue;
+    // virtual adapters (VPN, VirtualBox, Docker, WSL) go last: they are rarely the gym network
+    const virt = /vbox|virtual|vmnet|docker|wsl|vethernet|utun|tun|tap|zt|tailscale|hyper-v|bridge/i.test(name);
+    list.push({ url: `http://${i.address}:${PORT}`, virt });
+  }
+  return list.sort((a, b) => a.virt - b.virt).map(x => x.url);
+}
+function imageBase() {
+  const pick = uno && uno.config && uno.config.imageBase;
+  if (pick && pick !== 'auto') return pick.replace(/\/$/, '');
+  return lanAddresses()[0] || `http://localhost:${PORT}`;
+}
+const absUrl = u => (u ? `${imageBase()}${u}` : '');
 function unoValues() {
   const sb = scorebug(), fe = featuredData(), left = clockLeft(), s = R.state;
   const whole = Math.ceil(left - 1e-6);
@@ -333,7 +350,7 @@ function unoValues() {
   }
   return v;
 }
-const uno = require('./uno')({ dataDir: DATA, values: () => unoValues(), log: m => console.log(new Date().toLocaleTimeString(), m) });
+var uno = require('./uno')({ dataDir: DATA, values: () => unoValues(), log: m => console.log(new Date().toLocaleTimeString(), m) });
 
 // ---------------------------------------------------------------- outputs
 function csvCell(v) { const s = v === null || v === undefined ? '' : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
@@ -560,7 +577,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (p === '/api/state') return send(res, 200, payload());
-    if (p === '/api/uno' && req.method === 'GET') return send(res, 200, { config: uno.config, status: uno.status, sources: UNO_SOURCES, values: unoValues() });
+    if (p === '/api/uno' && req.method === 'GET') return send(res, 200, { config: uno.config, status: uno.status, sources: UNO_SOURCES, values: unoValues(), imageBase: imageBase(), imageBases: [...lanAddresses(), `http://localhost:${PORT}`] });
     if (p === '/api/uno/connect' && req.method === 'POST') { const b = await body(req); try { return send(res, 200, { ok: true, config: await uno.connect(b.url, b.team1) }); } catch (e) { return send(res, 200, { ok: false, error: e.message }); } }
     if (p === '/api/uno/save' && req.method === 'POST') { const b = await body(req); uno.setConfig(b); return send(res, 200, { ok: true }); }
     if (p === '/api/uno/sync' && req.method === 'POST') { await uno.sync(true); return send(res, 200, { ok: uno.status.ok, status: uno.status }); }

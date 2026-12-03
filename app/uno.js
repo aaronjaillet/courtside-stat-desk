@@ -163,6 +163,7 @@ module.exports = function makeUno({ dataDir, values, log }) {
       if ('url' in c) cfg.url = String(c.url || '');
       if ('enabled' in c) cfg.enabled = !!c.enabled;
       if ('team1' in c) cfg.team1 = c.team1 === 'away' ? 'away' : 'home';
+      if ('imageBase' in c) cfg.imageBase = /^https?:\/\/[^\s]+$/.test(String(c.imageBase)) ? String(c.imageBase) : 'auto';
       if (Array.isArray(c.overlays)) for (const u of c.overlays) { const o = cfg.overlays.find(x => x.id === u.id); if (o) { if (u.map) o.map = u.map; if (u.showWith) o.showWith = u.showWith; } }
       for (const k of Object.keys(sentVals)) delete sentVals[k];
       save(); run(true);
