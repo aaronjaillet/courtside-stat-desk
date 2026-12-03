@@ -501,6 +501,42 @@ const BOARDS = ['off', 'team', 'leaders', 'linescore', 'lineups', 'shotchart', '
 function setBoard(b) { game.ui.board = BOARDS.includes(b) ? b : 'off'; game.ui.boardSeq = (game.ui.boardSeq || 0) + 1; changed('board ' + game.ui.board); return game.ui.board === 'off' ? 'Board cleared' : 'Board: ' + game.ui.board; }
 function describeFeatured() { const f = featuredData(); if (!f.show) return 'Graphic cleared'; return `${f.title || f.headline}: ${f.line}`.slice(0, 120); }
 function featureLeader(side, cat) { const L = E.leaders(R, side)[cat]; if (!L) return null; return setFeatured({ mode: 'player', side, num: L.num, cat: cat === 'stl' || cat === 'blk' || cat === 'def' ? 'def' : cat === 'p3m' ? 'shoot' : 'line' }, `feature ${side} ${cat} leader`); }
+// ---------------------------------------------------------------- booth requests
+// The booth can ask for any graphic; it waits on the stats screen (or /sd/request) until someone loads it.
+const LEADER_CAT = { pts: 'top scorer', reb: 'top rebounder', ast: 'assist leader', p3m: '3-point leader', def: 'steals + blocks leader' };
+const BOARD_NAME = { team: 'Team stats board', leaders: 'Game leaders board', linescore: 'Score by period board', lineups: 'On the floor board', shotchart: 'Shot chart board', 'box-home': 'Home box score board', 'box-away': 'Away box score board' };
+const CAT_NAME = { line: 'tonight', shoot: 'shooting', def: 'defense' };
+function makeRequest(b) {
+  const A = s => cap(game.teams[s].abbr);
+  const side = b.side === 'away' ? 'away' : 'home';
+  const type = b.type || (b.num !== undefined ? 'player' : '');
+  const base = { id: 'r' + Date.now() + Math.random().toString(36).slice(2, 5), type, from: String(b.from || 'Booth').slice(0, 30), at: Date.now() };
+  if (type === 'player') {
+    if (b.num === undefined || b.num === '') return null;
+    const r = rosterEntry(side, b.num), cat = CAT_NAME[b.cat] ? b.cat : 'line';
+    return Object.assign(base, { side, num: String(b.num), cat, key: `p|${side}|${b.num}`, label: `${A(side)} #${E.dn(b.num)} ${r.name || ''}`.trim() + ` · ${CAT_NAME[cat]}` });
+  }
+  if (type === 'leader') { const cat = LEADER_CAT[b.cat] ? b.cat : 'pts'; return Object.assign(base, { side, cat, key: `l|${side}|${cat}`, label: `${A(side)} ${LEADER_CAT[cat]}` }); }
+  if (type === 'team') return Object.assign(base, { key: 't', label: 'Team comparison lower third' });
+  if (type === 'teamline') return Object.assign(base, { side, key: `tl|${side}`, label: `${A(side)} team line` });
+  if (type === 'board') { if (!BOARD_NAME[b.board]) return null; const label = b.board === 'box-home' ? `${A('home')} box score board` : b.board === 'box-away' ? `${A('away')} box score board` : BOARD_NAME[b.board]; return Object.assign(base, { board: b.board, key: `b|${b.board}`, label }); }
+  if (type === 'text') {
+    const title = String(b.title || '').slice(0, 60), line = String(b.line || '').slice(0, 120), headline = String(b.headline || '').slice(0, 40);
+    if (!title && !line) return null;
+    return Object.assign(base, { title, line, headline, key: 'x|' + title + '|' + line, label: `Text: ${title || line}`.slice(0, 70) });
+  }
+  return null;
+}
+function loadRequest(r) {
+  const t = r.type || 'player';
+  if (t === 'player') return setFeatured({ mode: 'player', side: r.side, num: r.num, cat: r.cat || 'line' }, 'load request');
+  if (t === 'leader') return featureLeader(r.side, r.cat) || `No ${LEADER_CAT[r.cat] || 'leader'} yet`;
+  if (t === 'team') return setFeatured({ mode: 'team' }, 'load request');
+  if (t === 'teamline') return setFeatured({ mode: 'teamline', side: r.side }, 'load request');
+  if (t === 'board') return setBoard(r.board);
+  if (t === 'text') return setFeatured({ mode: 'text', title: r.title, headline: r.headline || '', line: r.line, line2: '' }, 'load request');
+  return 'Unknown request';
+}
 function rotationList() {
   const out = [];
   for (const side of [sideOf('offense'), sideOf('defense')]) { const L = E.leaders(R, side); for (const cat of ['pts', 'reb', 'ast']) if (L[cat] && !out.some(x => x.side === side && x.num === L[cat].num)) out.push({ mode: 'player', side, num: L[cat].num, cat: 'line' }); }
@@ -540,7 +576,7 @@ function streamDeck(cmd, q) {
       if (b === 'in' || b === 'retake') { const f = game.ui.lastFeatured; return f ? setFeatured(f, 'lower retake') : 'Nothing to retake'; }
       return 'Use /sd/lower/out or /sd/lower/in';
     }
-    case 'request': { const r = (game.ui.requests || [])[0]; if (!r) return 'No announcer requests'; game.ui.requests.shift(); return setFeatured({ mode: 'player', side: r.side, num: r.num, cat: r.cat || 'line' }, 'load request'); }
+    case 'request': { const r = (game.ui.requests || [])[0]; if (!r) return 'No announcer requests'; game.ui.requests.shift(); return loadRequest(r); }
     case 'undo': { const last = R.log[R.log.length - 1]; const p = game.plays.pop(); changed('undo'); return p ? `Undid: ${last ? last.desc : p.type}` : 'Nothing to undo'; }
     case 'timeout': { addPlay({ type: 'timeout', side: sideOf(team || 'home'), kind: q.get('kind') === '30' ? '30' : 'full' }); return R.log[R.log.length - 1].desc; }
     case 'endp': case 'period': { addPlay({ type: 'endp' }); return R.log[R.log.length - 1].desc; }
@@ -622,19 +658,19 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/info' && req.method === 'POST') { const b = await body(req); game.ui.info = String(b.text || '').toUpperCase().slice(0, 24); changed('info'); return send(res, 200, { ok: true }); }
     if (p === '/api/request' && req.method === 'POST') {
       const b = await body(req);
-      const side = b.side === 'away' ? 'away' : 'home';
-      const r = rosterEntry(side, b.num);
-      game.ui.requests = (game.ui.requests || []).filter(x => !(x.side === side && String(x.num) === String(b.num)));
-      game.ui.requests.push({ id: 'r' + Date.now(), side, num: String(b.num), cat: b.cat || 'line', from: b.from || 'Booth', label: `${cap(game.teams[side].abbr)} #${E.dn(b.num)} ${r.name || ''}`.trim(), at: Date.now() });
-      game.ui.requests = game.ui.requests.slice(-8);
+      const r = makeRequest(b);
+      if (!r) return send(res, 400, { error: 'Unknown graphic' });
+      game.ui.requests = (game.ui.requests || []).filter(x => x.key !== r.key);
+      game.ui.requests.push(r);
+      game.ui.requests = game.ui.requests.slice(-12);
       changed('announcer request');
-      return send(res, 200, { ok: true });
+      return send(res, 200, { ok: true, label: r.label });
     }
     if (p.startsWith('/api/request/') && (req.method === 'DELETE' || req.method === 'POST')) {
       const id = p.split('/')[3];
       const r = (game.ui.requests || []).find(x => x.id === id);
       game.ui.requests = (game.ui.requests || []).filter(x => x.id !== id);
-      if (r && req.method === 'POST') return send(res, 200, { ok: true, text: setFeatured({ mode: 'player', side: r.side, num: r.num, cat: r.cat }, 'load request') });
+      if (r && req.method === 'POST') return send(res, 200, { ok: true, text: loadRequest(r) });
       changed('dismiss request');
       return send(res, 200, { ok: true });
     }

@@ -146,6 +146,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
   <span class="brand">🏀 COURTSIDE</span>
   <span class="osw" id="topScore" style="font-size:18px"></span>
   <span class="grow"></span>
+  <button id="reqBadge" hidden style="background:#3a2300;border-color:var(--acc);color:var(--acc2);font-weight:700"></button>
   <button id="undoBtn">↶ Undo</button>
   <a href="/booth" target="_blank"><button>🎙 <span class="lbl">Booth</span></button></a>
   <a href="/gfx" target="_blank"><button>📺 <span class="lbl">Graphics</span></button></a>
@@ -573,6 +574,9 @@ function renderAll() {
   ['away', 'home'].forEach(s => ft.append(el('button', { class: fTeam === s ? 'on' : '', onclick: () => { fTeam = s; renderAll(); } }, ab(s))));
   const rq = D.game.ui.requests || [];
   $('#reqCard').style.display = rq.length ? '' : 'none';
+  const badge = $('#reqBadge'); badge.hidden = !rq.length; badge.textContent = `📺 ${rq.length} booth request${rq.length === 1 ? '' : 's'}`;
+  if (rq.length > (renderAll._rq || 0)) { toast(`Booth asked for: ${rq[rq.length - 1].label}`); badge.animate([{ transform: 'scale(1.15)' }, { transform: 'scale(1)' }], { duration: 400 }); }
+  renderAll._rq = rq.length;
   $('#reqs').innerHTML = '';
   rq.slice().reverse().forEach(r => $('#reqs').append(el('div', { class: 'row', style: 'margin-bottom:6px' },
     el('div', { class: 'grow' }, el('b', {}, r.label), el('div', { class: 'mut sm' }, `from ${r.from}`)),
@@ -778,6 +782,7 @@ function tapTwice(btn, ask, action) {
   btn.dataset.label = btn.dataset.label || btn.textContent; btn.dataset.armed = Date.now(); btn.textContent = ask; btn.classList.add('armed');
   clearTimeout(btn._t); btn._t = setTimeout(() => { delete btn.dataset.armed; btn.textContent = btn.dataset.label; btn.classList.remove('armed'); }, 4000);
 }
+$('#reqBadge').onclick = () => $('#reqCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
 $('#undoBtn').onclick = e => { if (!D.log.length) return; const l = D.log[D.log.length - 1]; tapTwice(e.currentTarget, 'Tap again to undo', async () => { await api('/api/undo', 'POST'); prompt = null; toast('Undone: ' + l.desc); }); };
 $('#infoSet').onclick = async () => { await api('/api/info', 'POST', { text: $('#infoTxt').value }); toast($('#infoTxt').value ? 'Info tab set' : 'Info tab automatic'); };
 document.querySelectorAll('[data-b]').forEach(b => b.onclick = async () => toast((await api('/api/board', 'POST', { board: b.dataset.b })).text));

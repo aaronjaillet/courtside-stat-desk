@@ -68,7 +68,8 @@ The **booth screen** is read-only and updates live:
 - each team's five on the floor with tonight's line, minutes and foul count (orange at 4, red at 5)
 - **Talking points**, written automatically: runs ("VHHS is on an 8-0 run"), field-goal droughts, foul trouble, hot shooters, double-double watch, the bonus, rebounding edge, points off turnovers, second-chance and bench points
 - box scores, team stats, score by period, play-by-play and shared notes
-- tap a player for their full line, a **prep note** that's saved for the crew, and **Request graphic**. The request pops up on the stats screen under *Booth requests*.
+- tap a player for their full line, a **prep note** that's saved for the crew, and **Request graphic**
+- **📺 Request** asks the stats desk for any graphic: a player lower third (tonight, shooting or defense), a leader (top scorer, rebounder, assists, threes, steals + blocks) for either team, the team comparison or a team line, any full-screen board, or your own text. Requests show on the stats screen (a badge in the top bar and the *Booth requests* card) until someone presses **Load** or the `/sd/request` Stream Deck button; the booth sees what's still waiting and can withdraw its own.
 
 ## OBS
 
