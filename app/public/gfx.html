@@ -82,6 +82,18 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 #l3.on .ph{opacity:1;transform:none}
 #l3.out .ph{transition-delay:0s;transition-duration:.2s}#l3.out .body{transition-delay:.12s}
 #l3.text .top{right:auto;min-width:620px}#l3.text .top .in{padding-right:80px}
+/* Setup › Lower thirds › Pop out of the scorebug: the graphic springs up out of the top of the scorebug and drops back into it */
+#l3.pop{left:280px;width:1360px;bottom:202px;height:150px;opacity:0;transform:translateY(80px) scale(.92);transform-origin:50% 100%;transition:transform .55s cubic-bezier(.34,1.56,.64,1),opacity .2s}
+#l3.pop.topbug{bottom:auto;top:192px;transform-origin:50% 0;transform:translateY(-80px) scale(.92)}
+#l3.pop.on{opacity:1;transform:none}
+#l3.pop.out{transition:transform .25s ease-in .1s,opacity .2s .15s}
+#l3.pop .body{clip-path:none;transition:none;height:150px}
+#l3.pop .top{height:150px}
+#l3.pop .ph{top:-150px;transition-delay:.28s}
+#l3.pop.out .ph{transition-delay:0s}
+#l3.pop .bot{top:-36px;left:auto;right:24px;height:36px;border-radius:8px 8px 0 0}
+#l3.pop.topbug .bot{top:150px;border-radius:0 0 8px 8px}
+#l3.pop.text .top{right:0;min-width:0}
 
 /* ================= FULL-SCREEN BOARD ================= */
 #board{position:absolute;left:50%;top:45%;width:1400px;transform:translate(-50%,-50%) scale(.96);opacity:0;transition:opacity .4s,transform .5s cubic-bezier(.2,.8,.2,1)}
@@ -305,14 +317,15 @@ function bugGate() {
   if (!D || !ONLY.includes('scorebug')) return;
   const mode = D.game.config.bugHide || 'any';
   const boardOn = (D.game.ui.board || 'off') !== 'off';
-  const lowerOn = ONLY.includes('lower') ? l3Up : !!D.featured.show; // a scorebug-only source goes by the server's lower-third state
+  const pop = D.game.config.l3Style !== 'separate'; // a lower third that pops out of the scorebug keeps it on
+  const lowerOn = pop ? false : ONLY.includes('lower') ? l3Up : !!D.featured.show; // a scorebug-only source goes by the server's lower-third state
   const hide = mode === 'never' ? false : mode === 'board' ? boardOn : (boardOn || lowerOn);
   const bug = $('#bug');
   clearTimeout(bugTimer);
   if (hide) bug.classList.add('gone');
   else if (bug.classList.contains('gone')) bugTimer = setTimeout(() => bug.classList.remove('gone'), 500); // after the graphic has animated out
 }
-function render() { renderBug(); renderL3(); renderBoard(); bugGate(); $('#l3').style.opacity = (D.game.ui.board || 'off') !== 'off' && ONLY.includes('board') ? 0 : 1; }
+function render() { renderBug(); renderL3(); renderBoard(); bugGate(); const l3 = $('#l3'); l3.classList.toggle('pop', D.game.config.l3Style !== 'separate'); l3.classList.toggle('topbug', Q.get('pos') === 'top'); l3.style.opacity = (D.game.ui.board || 'off') !== 'off' && ONLY.includes('board') ? 0 : ''; }
 let loadedVersion = null;
 function connect() { const es = new EventSource('/events'); es.addEventListener('state', e => { D = JSON.parse(e.data); recv = Date.now(); const v = D.version && D.version.current; if (loadedVersion && v && v !== loadedVersion) { location.reload(); return; } loadedVersion = loadedVersion || v; render(); }); es.onerror = () => {}; }
 connect();

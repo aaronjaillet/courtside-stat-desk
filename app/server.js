@@ -49,7 +49,7 @@ fs.mkdirSync(GAMES, { recursive: true });
 
 // ---------------------------------------------------------------- game file
 const CURRENT = path.join(GAMES, 'current.json');
-const DEFAULT_CONFIG = { bugHide: 'any', level: 'hs', arc: 'hs', plen: 8, otlen: 4, periods: 4, foulRule: 'quarter', toTotal: 5, foulOut: 5, autoStop: true, ourTeam: 'home' };
+const DEFAULT_CONFIG = { bugHide: 'any', l3Style: 'pop', level: 'hs', arc: 'hs', plen: 8, otlen: 4, periods: 4, foulRule: 'quarter', toTotal: 5, foulOut: 5, autoStop: true, ourTeam: 'home' };
 const DEFAULT_UI = () => ({ featured: { mode: 'clear' }, rotation: 0, board: 'off', requests: [], notes: { game: '', home: '', away: '' }, clock: { running: false, left: 8 * 60, at: Date.now() }, info: '' });
 let game = readJSON(CURRENT, null) || defaultGame();
 function defaultGame() {
@@ -230,9 +230,9 @@ function infoText() {
   if (!game.ui.clock.running && last && last.type === 'media') return 'MEDIA TIMEOUT';
   return '';
 }
-// true while a graphic the scorebug should step aside for is on (Setup › Scorebug during graphics)
+// true while a graphic the scorebug should step aside for is on (Setup › Scorebug during graphics, Lower thirds)
 function graphicOn() {
-  const mode = game.config.bugHide || 'any', boardOn = (game.ui.board || 'off') !== 'off', lowerOn = !!(game.ui.featured && game.ui.featured.mode && game.ui.featured.mode !== 'clear');
+  const mode = game.config.bugHide || 'any', boardOn = (game.ui.board || 'off') !== 'off', lowerOn = game.config.l3Style === 'separate' && !!(game.ui.featured && game.ui.featured.mode && game.ui.featured.mode !== 'clear'); // a lower third that pops out of the scorebug keeps it on
   return mode === 'never' ? false : mode === 'board' ? boardOn : (boardOn || lowerOn);
 }
 function scorebug() {
