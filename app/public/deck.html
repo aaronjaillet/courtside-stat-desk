@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-lock="early">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/icons/entry-192.png"><title>Courtside Stat Desk — Stream Deck, OBS & UNO setup</title>
@@ -15,6 +15,7 @@ button{font:inherit;font-size:12px;color:#1b0d00;background:#ff8a1f;border:0;bor
 .mut{color:#93a0bb}a{color:#7fb2ff}
 select{font:inherit;background:#0b0f19;color:#e9eef8;border:1px solid #2c3854;border-radius:6px;padding:4px}
 </style>
+<script src="/lock.js"></script>
 </head>
 <body><main>
 <h1>Stream Deck, OBS &amp; UNO setup</h1>
@@ -72,9 +73,10 @@ const rows = {
   tGame: [['timeout?team=home', 'Timeout (team=home / away; add &kind=30 for a 30-second)'], ['endp', 'End the period'], ['media', 'Media timeout (stops the clock, no team charged)'], ['held', 'Held ball (possession by the arrow)'], ['undo', 'Undo the last play'], ['info?text=SENIOR%20NIGHT', 'Scorebug info tab text (info?text= to go back to automatic)'], ['status', 'Score and clock as text (for a key title)'], ['export', 'Write boxscore.txt to the output folder']],
 };
 const GFX = [['/gfx', 'Everything: scorebug, lower third, boards'], ['/gfx?only=scorebug', 'Scorebug only'], ['/gfx?only=lower', 'Lower third only'], ['/gfx?only=board', 'Full-screen boards only'], ['/gfx?pos=top', 'Scorebug at the top'], ['/gfx?runs=0', 'Don\'t show runs (8-0 RUN) in the scorebug info tab'], ['/gfx?autohide=8', 'Lower third goes out by itself after 8 seconds'], ['/gfx?bg=00ff00', 'Green background for chroma key']];
-let base = location.origin;
+let base = location.origin, deckKey = '';
+const kq = path => deckKey ? path + (path.includes('?') ? '&' : '?') + 'key=' + deckKey : path;
 function draw() {
-  for (const [id, list] of Object.entries(rows)) document.getElementById(id).innerHTML = '<tr><th style="width:55%">Address</th><th>What it does</th></tr>' + list.map(([p, d]) => `<tr><td><span class="u">${base}/sd/${p}</span><button onclick="navigator.clipboard.writeText('${base}/sd/${p}')">Copy</button></td><td>${d}</td></tr>`).join('');
+  for (const [id, list] of Object.entries(rows)) document.getElementById(id).innerHTML = '<tr><th style="width:55%">Address</th><th>What it does</th></tr>' + list.map(([p, d]) => `<tr><td><span class="u">${base}/sd/${kq(p)}</span><button onclick="navigator.clipboard.writeText('${base}/sd/${kq(p)}')">Copy</button></td><td>${d}</td></tr>`).join('');
   document.getElementById('tGfx').innerHTML = '<tr><th style="width:55%">Address</th><th>Shows</th></tr>' + GFX.map(([p, d]) => `<tr><td><span class="u">${base}${p}</span><button onclick="navigator.clipboard.writeText('${base}${p}')">Copy</button></td><td>${d}</td></tr>`).join('');
   document.querySelectorAll('.b').forEach(x => x.textContent = base);
 }
@@ -85,6 +87,8 @@ fetch('/api/state').then(r => r.json()).then(d => {
   base = d.addresses[0]; document.getElementById('outdir').textContent = d.outputDir; draw();
 });
 draw();
+const getKey = () => fetch('/api/auth', { cache: 'no-store' }).then(r => r.json()).then(a => { deckKey = a.deckKey || ''; draw(); }).catch(() => {});
+getKey(); window.addEventListener('courtside-unlocked', getKey);
 </script>
 </body>
 </html>

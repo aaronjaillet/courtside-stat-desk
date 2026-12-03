@@ -604,11 +604,65 @@ function send(res, code, body, type = 'application/json') { res.writeHead(code, 
 function body(req) { return new Promise(resolve => { let d = ''; req.on('data', c => (d += c)); req.on('end', () => { try { resolve(d ? JSON.parse(d) : {}); } catch { resolve({}); } }); }); }
 const isLocal = req => /^(::1|127\.|::ffff:127\.)/.test(String(req.socket.remoteAddress || ''));
 
+// ---------- access PIN (Setup › Access PIN). The Courtside computer itself is always trusted; other devices
+// (the iPads, another computer) unlock once with the PIN and are remembered by a cookie. Stored hashed in security.json.
+const crypto = require('crypto');
+const SEC_FILE = path.join(DATA, 'security.json');
+let sec = (() => { try { return JSON.parse(fs.readFileSync(SEC_FILE, 'utf8')); } catch { return {}; } })();
+sec.sessions = Array.isArray(sec.sessions) ? sec.sessions : [];
+const saveSec = () => { try { fs.writeFileSync(SEC_FILE, JSON.stringify(sec, null, 1), { mode: 0o600 }); } catch (e) { console.error('could not save security.json:', e.message); } };
+const pinOn = () => !!sec.pinHash;
+const hashPin = (pin, salt) => crypto.scryptSync(String(pin), salt, 32).toString('hex');
+const sessionOf = req => { const m = String(req.headers.cookie || '').match(/(?:^|;\s*)cs_auth=([a-f0-9]{64})/); return m ? m[1] : ''; };
+const authed = req => { const t = sessionOf(req); return !!t && sec.sessions.includes(t); };
+const trusted = req => !pinOn() || isLocal(req) || authed(req);
+const tries = new Map(); // ip -> { n, until }: five wrong PINs and that device waits a minute
+function newSession(res) {
+  const t = crypto.randomBytes(32).toString('hex');
+  sec.sessions = [...sec.sessions.slice(-49), t]; saveSec();
+  res.setHeader('Set-Cookie', `cs_auth=${t}; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly`);
+}
+// a request another website made the browser send (not typed in the address bar, not from a Courtside page, not a Stream Deck)
+const crossSite = req => {
+  const sfs = req.headers['sec-fetch-site'];
+  if (sfs && sfs !== 'same-origin' && sfs !== 'none') return true;
+  const o = req.headers.origin;
+  if (o && o !== 'null') { try { return new URL(o).host !== req.headers.host; } catch { return true; } }
+  return false;
+};
+
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const p = decodeURIComponent(u.pathname);
   try {
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE', 'Access-Control-Allow-Headers': 'Content-Type' }); return res.end(); }
+    const writes = p.startsWith('/sd/') || (p.startsWith('/api/') && req.method !== 'GET' && req.method !== 'HEAD');
+    if (writes && crossSite(req)) return send(res, 403, { error: 'Blocked: that request came from another website' });
+    if (p === '/api/auth') return send(res, 200, { required: pinOn(), ok: trusted(req), local: isLocal(req), deckKey: pinOn() && trusted(req) ? sec.deckKey : undefined });
+    if (p === '/api/unlock' && req.method === 'POST') {
+      const ip = String(req.socket.remoteAddress || ''), t = tries.get(ip) || { n: 0, until: 0 };
+      if (Date.now() < t.until) return send(res, 429, { ok: false, error: `Too many tries. Wait ${Math.ceil((t.until - Date.now()) / 1000)} seconds.` });
+      const b = await body(req);
+      if (!pinOn()) return send(res, 200, { ok: true });
+      const good = crypto.timingSafeEqual(Buffer.from(hashPin(String(b.pin || ''), sec.salt), 'hex'), Buffer.from(sec.pinHash, 'hex'));
+      if (!good) { t.n++; if (t.n >= 5) { t.n = 0; t.until = Date.now() + 60000; } tries.set(ip, t); return send(res, 401, { ok: false, error: 'Wrong PIN' }); }
+      tries.delete(ip); newSession(res); return send(res, 200, { ok: true });
+    }
+    if (p === '/api/pin' && req.method === 'POST') {
+      if (!trusted(req)) return send(res, 401, { locked: true, error: 'Enter the Courtside PIN' });
+      const b = await body(req), pin = String(b.pin ?? '').trim();
+      if (!pin) { sec = { sessions: [] }; saveSec(); return send(res, 200, { ok: true, required: false }); }
+      if (!/^\d{4,8}$/.test(pin)) return send(res, 200, { ok: false, error: 'Use 4 to 8 digits' });
+      sec.salt = crypto.randomBytes(16).toString('hex'); sec.pinHash = hashPin(pin, sec.salt);
+      sec.deckKey = crypto.randomBytes(12).toString('hex'); sec.sessions = []; // every other device enters the new PIN
+      if (!isLocal(req)) newSession(res); else saveSec();
+      return send(res, 200, { ok: true, required: true });
+    }
+    if (writes && !trusted(req) && !(p.startsWith('/sd/') && u.searchParams.get('key') === sec.deckKey)) {
+      return p.startsWith('/sd/') ? send(res, 401, 'Locked: this Stream Deck button needs the key from the Stream Deck page (Courtside › Stream Deck)', 'text/plain; charset=utf-8')
+        : send(res, 401, { locked: true, error: 'Enter the Courtside PIN' });
+    }
+    if (p === '/api/uno' && req.method === 'GET' && !trusted(req)) return send(res, 401, { locked: true, error: 'Enter the Courtside PIN' }); // holds the UNO control link
     if (p.startsWith('/sd/')) return send(res, 200, streamDeck(p.slice(4), u.searchParams), 'text/plain; charset=utf-8');
     if (p === '/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'Access-Control-Allow-Origin': '*' });
