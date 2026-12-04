@@ -21,7 +21,7 @@ shutil.copy2(L/'mac_launcher.sh',app/'MacOS'/'CourtsideStatDesk'); os.chmod(app/
 shutil.copy2(L/'CourtsideStatDesk.icns',app/'Resources'/'CourtsideStatDesk.icns')
 plistlib.dump({'CFBundleName':NAME,'CFBundleDisplayName':NAME,'CFBundleExecutable':'CourtsideStatDesk','CFBundleIdentifier':'com.courtsidestatdesk.app',
   'CFBundleIconFile':'CourtsideStatDesk','CFBundlePackageType':'APPL','CFBundleShortVersionString':VERSION,'CFBundleVersion':VERSION,
-  'LSMinimumSystemVersion':'10.15','NSHighResolutionCapable':True,'NSDocumentsFolderUsageDescription':'Courtside Stat Desk keeps your game, Captivate files, logos and headshots in Documents/Courtside Stat Desk.'},open(app/'Info.plist','wb'))
+  'LSMinimumSystemVersion':'10.15','NSHighResolutionCapable':True,'NSDesktopFolderUsageDescription':'Courtside Stat Desk keeps your games, rosters, logos and headshots in Desktop/Courtside Stat Desk.','NSDocumentsFolderUsageDescription':'Courtside Stat Desk moves its folder from Documents to the Desktop the first time it opens.'},open(app/'Info.plist','wb'))
 (DIST/'mac'/'Read me first.txt').write_text(open(L/'readme_mac.txt').read())
 # ---- Windows folder
 w=DIST/'win'/NAME

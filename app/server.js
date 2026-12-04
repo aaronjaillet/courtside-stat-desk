@@ -21,7 +21,7 @@ const E = require('./engine');
 const APP = 'Courtside Stat Desk';
 const REPO = 'aaronjaillet/courtside-stat-desk';
 const ROOT = __dirname;
-// The launcher sets COURTSIDE_DATA to Documents/Courtside Stat Desk; run directly it is this program folder.
+// The launcher sets COURTSIDE_DATA to Desktop/Courtside Stat Desk; run directly it is this program folder.
 const DATA = process.env.COURTSIDE_DATA ? path.resolve(process.env.COURTSIDE_DATA.replace(/^~(?=$|[\\/])/, os.homedir())) : ROOT;
 const LAUNCHER = !!process.env.COURTSIDE_DATA;
 fs.mkdirSync(DATA, { recursive: true });

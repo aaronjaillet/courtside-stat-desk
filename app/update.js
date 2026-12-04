@@ -1,7 +1,7 @@
 // Courtside Stat Desk updater: run by the Mac and Windows launchers before Courtside Stat Desk starts.
 // Checks GitHub for a newer version, downloads it into the user's own app folder, and prints
 // the folder Courtside Stat Desk should run from. Never touches the game, logos, UNO settings or data files
-// (those live in Documents/Courtside Stat Desk). If anything fails, the current version simply runs.
+// (those live in Desktop/Courtside Stat Desk). If anything fails, the current version simply runs.
 //   node update.js <bundledAppDir> <userAppDir> [resultFile]
 'use strict';
 const fs = require('fs');

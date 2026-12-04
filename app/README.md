@@ -9,7 +9,7 @@ It uses port **8788**, so it can run at the same time as StatWoman (8787) during
 - **Mac:** unzip `CourtsideStatDesk-Mac.zip`, drag **Courtside Stat Desk.app** to Applications and open it. If macOS blocks it the first time, go to System Settings › Privacy & Security and click **Open Anyway**.
 - **Windows:** unblock the zip (right-click › Properties › Unblock), unzip it somewhere permanent, then double-click **Courtside Stat Desk.vbs**. It adds an icon to the Desktop and Start menu.
 - Both need Node.js (LTS) installed once from nodejs.org. The app tells you if it's missing.
-- Your data is in **Documents › Courtside Stat Desk**.
+- Your data is in **Desktop › Courtside Stat Desk**.
 - **Quit** (top right on the broadcast computer) stops it. Closing the window keeps it running so the iPads stay connected.
 - Updates install themselves from GitHub each time it opens, the same way StatWoman's do.
 

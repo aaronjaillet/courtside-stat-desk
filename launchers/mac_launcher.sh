@@ -1,10 +1,15 @@
 #!/bin/bash
 # Courtside Stat Desk for Mac: starts Courtside Stat Desk in the background (no Terminal window) and opens it in its own window.
-# Your game, UNO settings, logos and headshots are kept in Documents/Courtside Stat Desk.
+# Your game, UNO settings, logos and headshots are kept in Desktop/Courtside Stat Desk.
 BUNDLED="$(cd "$(dirname "$0")/../Resources/app" && pwd)"
 USERAPP="$HOME/Library/Application Support/Courtside Stat Desk/app"   # updates download here
-DATA="$HOME/Documents/Courtside Stat Desk"
+DATA="$HOME/Desktop/Courtside Stat Desk"
+OLD_DATA="$HOME/Documents/Courtside Stat Desk"   # where versions before 1.17 kept it
 LOG="$HOME/Library/Logs/CourtsideStatDesk.log"
+# One time: move the folder from Documents to the Desktop (only when Courtside isn't running and the Desktop has none yet)
+if [ -d "$OLD_DATA" ] && [ ! -e "$DATA" ] && ! /usr/bin/curl -s -m 1 -o /dev/null "http://localhost:8788/api/state" 2>/dev/null; then
+  mkdir -p "$HOME/Desktop" && mv "$OLD_DATA" "$DATA" 2>/dev/null
+fi
 PORT="$(grep -o '"port"[^0-9]*[0-9]*' "$DATA/settings.json" 2>/dev/null | grep -o '[0-9]*$')"
 PORT="${PORT:-8788}"
 URL="http://localhost:$PORT/"

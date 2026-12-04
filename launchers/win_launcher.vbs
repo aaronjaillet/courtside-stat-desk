@@ -1,13 +1,14 @@
 ' Courtside Stat Desk for Windows: starts Courtside Stat Desk in the background (no black window) and opens it in its own window.
-' Your game, UNO settings, logos and headshots are kept in Documents\Courtside Stat Desk.
+' Your game, UNO settings, logos and headshots are kept in Desktop\Courtside Stat Desk.
 Option Explicit
-Dim sh, fso, here, appDir, docs, data, port, url, i, lnk, places, p, userRoot, userApp, resFile, t
+Dim sh, fso, here, appDir, docs, oldData, data, port, url, i, lnk, places, p, userRoot, userApp, resFile, t
 Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 here = fso.GetParentFolderName(WScript.ScriptFullName)
 appDir = here & "\app"
 docs = sh.SpecialFolders("MyDocuments")
-data = docs & "\Courtside Stat Desk"
+oldData = docs & "\Courtside Stat Desk"   ' where versions before 1.17 kept it
+data = sh.SpecialFolders("Desktop") & "\Courtside Stat Desk"
 port = 8788
 url = "http://localhost:" & port & "/"
 
@@ -42,6 +43,24 @@ Function Running()
 End Function
 
 If Not Running() Then
+  ' One time: move the folder from Documents to the Desktop (only when the Desktop has none yet)
+  If fso.FolderExists(oldData) And Not fso.FolderExists(data) And Not fso.FileExists(data) Then
+    On Error Resume Next
+    fso.MoveFolder oldData, data
+    If Err.Number <> 0 Then
+      Err.Clear
+      If fso.FolderExists(data) Then fso.DeleteFolder data, True
+      fso.CopyFolder oldData, data, False
+      If Err.Number = 0 Then
+        fso.MoveFolder oldData, oldData & " (moved to Desktop)"
+      Else
+        Err.Clear
+        If fso.FolderExists(data) Then fso.DeleteFolder data, True
+        data = oldData   ' could not copy it: keep using Documents this time
+      End If
+    End If
+    On Error GoTo 0
+  End If
   If Not fso.FolderExists(data) Then fso.CreateFolder data
   ' check GitHub for a newer Courtside Stat Desk (a few seconds at most; skipped when offline)
   userRoot = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\Courtside Stat Desk"
@@ -63,7 +82,7 @@ If Not Running() Then
     If Running() Then Exit For
   Next
   If Not Running() Then
-    MsgBox "Courtside Stat Desk could not start. The details are in Documents\Courtside Stat Desk\courtside.log.", vbCritical, "Courtside Stat Desk"
+    MsgBox "Courtside Stat Desk could not start. The details are in Desktop\Courtside Stat Desk\courtside.log.", vbCritical, "Courtside Stat Desk"
     WScript.Quit
   End If
 End If
