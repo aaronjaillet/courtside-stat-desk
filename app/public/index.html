@@ -361,7 +361,7 @@ document.addEventListener('click', async e => {
 function renderClock() {
   if (!D) return;
   const left = liveLeft(), run = D.clock.running && left > 0;
-  $('#clk').textContent = fmtC(left);
+  if (!$('#clk').querySelector('input')) $('#clk').textContent = fmtC(left); // not while typing a new time
   $('#clk').classList.toggle('run', run);
   const g = $('#goBtn'); g.textContent = run ? '■ STOP' : '▶ START'; g.classList.toggle('stop', run);
 }
@@ -371,9 +371,10 @@ $('#goBtn').onclick = () => clockDo(D.clock.running ? 'stop' : 'start');
 document.querySelectorAll('[data-adj]').forEach(b => b.onclick = () => clockDo('adjust', Number(b.dataset.adj)));
 $('#clk').onclick = () => {
   const box = $('#clk'); if (box.querySelector('input')) return;
-  const inp = el('input', { inputmode: 'numeric', placeholder: 'mmss', style: 'width:130px;font:700 34px Oswald;text-align:center;padding:2px' });
+  const inp = el('input', { inputmode: 'decimal', enterkeyhint: 'done', placeholder: 'm:ss', style: 'width:130px;font:700 34px Oswald;text-align:center;padding:2px' });
   box.textContent = ''; box.append(inp); inp.focus();
-  const done = ok => { const v = inp.value.trim(); box.textContent = fmtC(liveLeft()); if (ok && v) clockDo('set', v); };
+  let closed = false;
+  const done = ok => { if (closed) return; closed = true; const v = inp.value.trim(); box.textContent = fmtC(liveLeft()); if (ok && v) { clockDo('set', v); toast('Clock set'); } };
   inp.onkeydown = e => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); e.stopPropagation(); };
   inp.onblur = () => done(true);
 };
