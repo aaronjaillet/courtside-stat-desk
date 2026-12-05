@@ -22,7 +22,8 @@ module.exports = function fanLink({ dataDir, port, log }) {
     : path.join(dataDir, 'bin');
   const EXE = path.join(BIN_DIR, process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared');
   let cfg = (() => { try { return JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')); } catch { return {}; } })();
-  const status = { on: !!cfg.on, state: 'off', url: '', error: '', since: 0 };
+  // permanent address (optional): a Cloudflare tunnel token + the public address it serves (Share › Fan link › Permanent address)
+  const status = { on: !!cfg.on, state: 'off', url: '', error: '', since: 0, permanent: !!cfg.token, address: cfg.address || '' };
   let child = null, retryTimer = null, fails = 0, onChange = () => {};
   const saveCfg = () => { try { fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 1)); } catch {} };
   const set = (o) => { Object.assign(status, o); onChange(status); };
@@ -74,12 +75,20 @@ module.exports = function fanLink({ dataDir, port, log }) {
     // the fan page server must answer here first, or Cloudflare shows fans "Bad gateway"
     if (!(await localOK())) { fail('The fan page server on this computer is not answering yet'); return; }
     if (!status.on || child) return;
-    log('Fan link: starting a Cloudflare quick tunnel');
-    const c = cp.spawn(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port()}`], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const named = !!cfg.token;
+    log(named ? 'Fan link: connecting the permanent address ' + cfg.address : 'Fan link: starting a Cloudflare quick tunnel');
+    // the token goes in the environment (TUNNEL_TOKEN), not the command line, so it doesn't show in process lists
+    const c = named
+      ? cp.spawn(exe, ['tunnel', '--no-autoupdate', 'run'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { TUNNEL_TOKEN: cfg.token }) })
+      : cp.spawn(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port()}`], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     child = c;
     let tail = '';
     const read = d => {
       const s = String(d); tail = (tail + s).slice(-2000);
+      if (named) {
+        if (/Registered tunnel connection|Connection [0-9a-f-]+ registered/i.test(s) && status.state !== 'live') { fails = 0; set({ state: 'live', url: cfg.address, error: '', since: Date.now() }); log('Fan link is live: ' + cfg.address); watch(c); }
+        return;
+      }
       const m = s.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
       if (m && status.url !== m[0]) { fails = 0; set({ state: 'live', url: m[0], error: '', since: Date.now() }); log('Fan link is live: ' + m[0]); watch(c); }
     };
@@ -139,8 +148,26 @@ module.exports = function fanLink({ dataDir, port, log }) {
 
   for (const sig of ['exit', 'SIGINT', 'SIGTERM']) process.on(sig, () => { if (child) { try { child.kill(); } catch {} } if (sig !== 'exit') process.exit(0); });
 
+  // save / remove the permanent address. Accepts the token alone or the whole "cloudflared service install <token>" line.
+  function setPermanent(token, address) {
+    if (!token) { delete cfg.token; delete cfg.address; }
+    else if (token === '__keep__' && cfg.token) { let a = String(address || '').trim(); if (!/^https?:\/\//i.test(a)) a = 'https://' + a; try { cfg.address = new URL(a).origin; } catch { return { error: 'That public address isn\'t valid' }; } }
+    else {
+      const t = (String(token).match(/eyJ[A-Za-z0-9_\-=.+/]{40,}/) || [])[0];
+      if (!t) return { error: 'That doesn\'t look like a Cloudflare tunnel token (it starts with eyJ)' };
+      let a = String(address || '').trim(); if (!a) return { error: 'Enter the public address too (e.g. live.yourschool.com)' };
+      if (!/^https?:\/\//i.test(a)) a = 'https://' + a;
+      try { a = new URL(a).origin; } catch { return { error: 'That public address isn\'t valid' }; }
+      cfg.token = t; cfg.address = a;
+    }
+    saveCfg();
+    Object.assign(status, { permanent: !!cfg.token, address: cfg.address || '' });
+    if (status.on) { stop(); status.on = true; fails = 0; start(); } else onChange(status);
+    return { ok: true };
+  }
+
   return {
-    status, turn,
+    status, turn, setPermanent,
     resume() { if (cfg.on) start(); }, // Courtside reopened with the fan link left on
     onChange(f) { onChange = f; },
   };

@@ -1011,14 +1011,16 @@ async function openShare() {
   $('#share').classList.add('show');
 }
 // ---------- fan link: a public address for the fan page (Cloudflare quick tunnel, see fanlink.js)
-let fanQR = '';
+let fanQR = '', fanPermOpen = false;
 function renderFanCard() {
   const f = (D && D.fanLink) || { state: 'off' }, el = $('#fanCard'); if (!el) return;
+  if (el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // don't wipe what's being typed
+  const det = el.querySelector('details'); if (det) fanPermOpen = det.open;
   const lan = shareBase() + '/fans';
   const msg = { off: 'Off', downloading: 'Getting ready (one-time download from Cloudflare)…', starting: 'Starting…', live: 'Live', error: 'Trouble: ' + (f.error || 'unknown') + ' · retrying' }[f.state] || f.state;
   const qr = f.state === 'live' && f.url && window.qrcode ? (() => { if (fanQR.u !== f.url) { const q = qrcode(0, 'M'); q.addData(f.url); q.make(); fanQR = { u: f.url, svg: q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }) }; } return fanQR.svg; })() : '';
   el.innerHTML = `<h3>🌐 Fan link <span class="mut sm" style="font-weight:400">· public, works anywhere</span></h3>
-    <div class="mut sm" style="margin:4px 0 10px">Fans and parents follow the score, box scores and play-by-play on their phones from anywhere, no Wi-Fi needed. They see nothing else: no booth notes, no editing. Needs internet on this computer. The link changes each time you turn it on.</div>
+    <div class="mut sm" style="margin:4px 0 10px">Fans and parents follow the score, box scores and play-by-play on their phones from anywhere, no Wi-Fi needed. They see nothing else: no booth notes, no editing. Needs internet on this computer. ${f.permanent ? `Permanent address: <b>${esc(f.address)}</b>.` : 'The link changes each time you turn it on (set a permanent address below to keep one link).'}</div>
     <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">
       <button id="fanToggle">${f.on ? 'Turn off' : 'Turn on fan link'}</button>
       <span class="sm" style="color:${f.state === 'live' ? 'var(--go,#36d17f)' : f.state === 'error' ? '#ff5a5f' : 'inherit'}">${esc(msg)}</span>
@@ -1026,7 +1028,14 @@ function renderFanCard() {
     ${f.state === 'live' && f.url ? `<div style="text-align:center"><div class="qr">${qr}</div><code>${esc(f.url)}</code>
       <button style="margin-top:10px" onclick="navigator.clipboard && navigator.clipboard.writeText('${esc(f.url)}').then(() => toast('Fan link copied'), () => toast('${esc(f.url)}'))">Copy fan link</button>
       <a href="${esc(f.url)}" target="_blank" rel="noopener" style="margin-left:10px">Open</a></div>` : ''}
-    <div class="mut sm" style="margin-top:10px">Same page on this Wi-Fi only: <code style="display:inline">${esc(lan)}</code></div>`;
+    <div class="mut sm" style="margin-top:10px">Same page on this Wi-Fi only: <code style="display:inline">${esc(lan)}</code></div>
+    ${/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? `<details style="margin-top:10px" ${fanPermOpen ? 'open' : ''}><summary class="sm" style="cursor:pointer">Permanent address (Cloudflare tunnel) ${f.permanent ? '· on' : ''}</summary>
+      <div class="mut sm" style="margin:6px 0">In Cloudflare: Networking › Tunnels › your tunnel › Routes › Published application. Service: <b>HTTP</b>, URL <code style="display:inline">127.0.0.1:${f.port || ''}</code>. Then paste the tunnel's token here.</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><input id="fanAddr" placeholder="Public address, e.g. live.yourschool.com" value="${esc(f.address || '')}" style="flex:1;min-width:200px"><input id="fanTok" type="password" placeholder="${f.permanent ? 'Token saved (paste to replace)' : 'Tunnel token (eyJ…)'}" autocomplete="off" style="flex:1;min-width:200px"></div>
+      <div class="row" style="gap:6px;margin-top:6px"><button id="fanPermSave">Save permanent address</button>${f.permanent ? '<button id="fanPermOff">Remove</button>' : ''}</div></details>` : ''}`;
+  const perm = async (token, address) => { const r = await api('/api/fanlink/permanent', 'POST', { token, address }); if (r && r.error) toast(r.error); else { toast(token ? 'Permanent address saved' : 'Back to a new link each time'); } };
+  if ($('#fanPermSave')) $('#fanPermSave').onclick = () => { const t = $('#fanTok').value.trim(); if (!t && !f.permanent) return toast('Paste the tunnel token'); perm(t || '__keep__', $('#fanAddr').value.trim()); };
+  if ($('#fanPermOff')) $('#fanPermOff').onclick = () => perm('', '');
   const b = $('#fanToggle'); if (b) b.onclick = async () => { b.disabled = true; const r = await apiTry('/api/fanlink', 'POST', { on: !f.on }); if (r && D) { D.fanLink = r; renderFanCard(); } else toast('Could not change the fan link'); };
 }
 $('#shareBtn').onclick = openShare;

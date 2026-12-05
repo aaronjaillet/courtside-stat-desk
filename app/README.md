@@ -105,6 +105,7 @@ Every game archived with **Start new game** feeds season stats. A season is a sc
 - The Courtside computer needs internet. The first time, Courtside downloads Cloudflare's free `cloudflared` program (no account needed).
 - **The address changes each time you turn the fan link on**, so share the new QR code or link each game. It stays on (and comes back when Courtside reopens) until you press **Turn off**.
 - On the same Wi-Fi, the same page is also at `http://<this-computer>:8788/fans`.
+- **Permanent address (one link all season):** with your own domain in a free Cloudflare account, create a tunnel (Networking › Tunnels › Create Tunnel), add a route › *Published application* with your address (e.g. `live.yourschool.com`) and Service **HTTP** `127.0.0.1:8789`, then paste the tunnel's token and the address into **Share › Fan link › Permanent address**. Every Courtside computer can use the same token; run one at a time.
 - Fans' phones load the page through this computer's internet connection. The page is small and only re-sends when something changes, so it's light, but on a weak connection that also carries the stream, keep an eye on it.
 
 ## OBS

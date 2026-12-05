@@ -489,7 +489,7 @@ function payload() {
     featured: featuredData(), scorebug: scorebug(), leaders: leadersRow(), lastTouch: R.lastTouch, lastFeatured: R.lastFeatured, clock: clockInfo(),
     talking: talkingPoints(), outputDir: OUT, launcher: LAUNCHER, version: { current: VERSION, latest: latestVersion, updatedFrom }, addresses: addresses(),
     arcs: E.ARCS, photos: photosMap(), logos: { home: logoFor('home').url, away: logoFor('away').url },
-    fanLink: Object.assign({}, fan.status), season: seasonBoth(), teamRows: TEAM_ROWS.map(([label, f]) => ({ stat: label, home: f(R.team.home), away: f(R.team.away) })),
+    fanLink: Object.assign({}, fan.status, { port: FAN_PORT }), season: seasonBoth(), teamRows: TEAM_ROWS.map(([label, f]) => ({ stat: label, home: f(R.team.home), away: f(R.team.away) })),
   };
 }
 // ---------------------------------------------------------------- fan page (public, read-only)
@@ -1019,6 +1019,10 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/logo/')) return sendFanLogo(res, p.slice(6));
     if (p === '/api/fanlink' && req.method === 'GET') return send(res, 200, fan.status);
     if (p === '/api/fanlink' && req.method === 'POST') { const b = await body(req); return send(res, 200, fan.turn(!!b.on)); }
+    if (p === '/api/fanlink/permanent' && req.method === 'POST') {
+      if (!isLocal(req)) return send(res, 403, { error: 'Set the permanent address on the Courtside computer itself' });
+      const b = await body(req), r = fan.setPermanent(b.token, b.address); return send(res, r.ok ? 200 : 400, r);
+    }
     if (p === '/api/uno' && req.method === 'GET') return send(res, 200, { config: uno.config, status: uno.status, sources: UNO_SOURCES, values: unoValues(), imageBase: imageBase(), imageBases: [...lanAddresses(), `http://localhost:${PORT}`] });
     if (p === '/api/uno/connect' && req.method === 'POST') { const b = await body(req); try { return send(res, 200, { ok: true, config: await uno.connect(b.url, b.team1) }); } catch (e) { return send(res, 200, { ok: false, error: e.message }); } }
     if (p === '/api/uno/save' && req.method === 'POST') { const b = await body(req); uno.setConfig(b); return send(res, 200, { ok: true }); }
