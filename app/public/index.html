@@ -1021,7 +1021,7 @@ $('#arrowTxt').onclick = e => {
   clearTimeout(el_._t); el_._t = setTimeout(() => { delete el_.dataset.armed; renderAll(); }, 4000);
 };
 $('#reqBadge').onclick = () => $('#reqCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
-$('#undoBtn').onclick = e => { if (!D.log.length) return; const l = D.log[D.log.length - 1]; tapTwice(e.currentTarget, 'Tap again to undo', async () => { await api('/api/undo', 'POST'); prompt = null; toast('Undone: ' + l.desc); }); };
+$('#undoBtn').onclick = e => { if (!D.log.length) return; const l = D.log[D.log.length - 1]; tapTwice(e.currentTarget, 'Tap again to undo', async () => { const r = await api('/api/undo', 'POST', { id: l.id }).catch(() => ({ error: 'Could not reach Courtside' })); if (r && r.error) { toast(r.error); return; } prompt = null; toast('Undone: ' + l.desc); }); };
 $('#infoSet').onclick = async () => { await api('/api/info', 'POST', { text: $('#infoTxt').value }); toast($('#infoTxt').value ? 'Info tab set' : 'Info tab automatic'); };
 document.querySelectorAll('[data-b]').forEach(b => b.onclick = async () => toast((await api('/api/board', 'POST', { board: b.dataset.b })).text));
 document.querySelectorAll('[data-f]').forEach(b => b.onclick = async () => {

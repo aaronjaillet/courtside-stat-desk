@@ -869,7 +869,13 @@ const server = http.createServer(async (req, res) => {
       if (!isLocal(req)) return send(res, 403, { error: 'Only the broadcast computer can quit ' + APP });
       send(res, 200, { ok: true }); try { save(); } catch {} console.log('Quit from the app'); setTimeout(() => process.exit(0), 300); return;
     }
-    if (p === '/api/undo' && req.method === 'POST') { game.plays.pop(); changed('undo'); return send(res, 200, { ok: true }); }
+    if (p === '/api/undo' && req.method === 'POST') {
+      // with an id: undo exactly the play the person saw, even if another device added one since
+      const b = await body(req).catch(() => ({}));
+      if (b && b.id) { const idx = game.plays.findIndex(x => String(x.id) === String(b.id)); if (idx < 0) return send(res, 409, { error: 'That play was already removed' }); game.plays.splice(idx, 1); }
+      else game.plays.pop();
+      changed('undo'); return send(res, 200, { ok: true });
+    }
     if (p === '/api/feature' && req.method === 'POST') { const b = await body(req); return send(res, 200, { ok: true, text: setFeatured(b, 'feature (app)') }); }
     if (p === '/api/board' && req.method === 'POST') { const b = await body(req); return send(res, 200, { ok: true, text: setBoard(b.board) }); }
     if (p === '/api/info' && req.method === 'POST') { const b = await body(req); game.ui.info = String(b.text || '').toUpperCase().slice(0, 24); changed('info'); return send(res, 200, { ok: true }); }
