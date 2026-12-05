@@ -586,7 +586,8 @@ function cloudFolders() {
   return out;
 }
 function setSharedDir(dir) {
-  dir = String(dir || '').trim().replace(/^~(?=$|[\\/])/, os.homedir());
+  // accept a path pasted from Explorer's "Copy as path" (in quotes) or with a trailing slash
+  dir = String(dir || '').trim().replace(/^["']+|["']+$/g, '').trim().replace(/^~(?=$|[\\/])/, os.homedir()).replace(/(.)[\\/]+$/, '$1');
   if (!dir) { sharedCfg.dir = ''; fs.writeFileSync(SHARED_FILE, JSON.stringify(sharedCfg, null, 1)); return { ok: true }; }
   if (!path.isAbsolute(dir)) return { error: 'Use the full folder path (for example G:\\My Drive\\Courtside Stat Desk games)' };
   if (path.resolve(dir) === path.resolve(GAMES)) return { error: "That's this computer's own games folder" };
