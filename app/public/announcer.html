@@ -367,10 +367,14 @@ function drawPlayer() {
       <div class="sl"><span>Defense</span>${p.stl} stl · ${p.blk} blk</div>
       <div class="sl"><span>Fouls</span>${p.pf}${p.tech ? ` (${p.tech} tech)` : ''}</div>
       <div class="sl"><span>Minutes</span>${mm(p.secs)} · +/- ${p.pm > 0 ? '+' : ''}${p.pm}</div>
+      ${(() => { const S = (D.season || {})[openP.s] || {}, x = (S.players || {})[openP.id], y = (S.lastLines || {})[openP.id], lg = S.last;
+        return `<h2 style="margin-top:16px">Before tonight</h2>
+      <div class="sl"><span>Season</span>${x ? `${x.ppg} ppg · ${x.rpg} rpg · ${x.apg} apg · ${x.fg} FG · ${x.p3} 3PT (${x.gp} gp)` : 'No earlier games recorded'}</div>
+      <div class="sl"><span>Last game</span>${!lg ? '—' : `${lg.home ? 'vs' : 'at'} ${esc(lg.opp)} (${lg.result} ${lg.us}-${lg.them}): ${y ? `${y.pts} pts · ${y.reb} reb · ${y.ast} ast · ${y.fg} FG` : 'did not play'}`}</div>`; })()}
       <h2 style="margin-top:16px">Prep note (saved for the crew)</h2>
       <textarea id="pnote" style="min-height:80px">${esc(r.note || '')}</textarea>
       <div class="req"><button class="btn" onclick="saveNote()">Save note</button><span style="flex:1"></span>
-        <button class="btn on" onclick="reqG('line')">Request graphic: tonight</button><button class="btn" onclick="reqG('shoot')">Shooting</button><button class="btn" onclick="reqG('def')">Defense</button></div>
+        <button class="btn on" onclick="reqG('line')">Request graphic: tonight</button><button class="btn" onclick="reqG('shoot')">Shooting</button><button class="btn" onclick="reqG('def')">Defense</button><button class="btn" onclick="reqG('season')">Season</button><button class="btn" onclick="reqG('last')">Last game</button></div>
     </div>`;
 }
 window.saveNote = async () => { await api('/api/playernote', 'POST', { side: openP.s, num: openP.id, note: $('#pnote').value }); toast('Note saved'); };
@@ -392,17 +396,17 @@ function drawReq() {
   const A = 'away', H = 'home';
   const plist = s => { const oc = D.state.onCourt[s]; const ids = [...oc, ...(T(s).roster || []).map(pid).filter(id => !oc.includes(id)).sort((a, b) => Number(dn(a)) - Number(dn(b)))]; return ids.map(id => `<button class="${RQ.side === s && RQ.num === id ? 'on' : ''} ${oc.includes(id) ? 'oc' : ''}" onclick="rqPick('${s}','${esc(id)}')">#${esc(dn(id))} ${esc(last(s, id))}</button>`).join(''); };
   const leaders = s => `<div><div class="teamh"><i style="background:${col(s)}"></i>${ab(s)}</div><div class="opts">${[['pts', 'Top scorer'], ['reb', 'Top rebounder'], ['ast', 'Assist leader'], ['p3m', '3-point leader'], ['def', 'Steals + blocks']].map(([c, l]) => `<button class="btn" onclick="sendReq({type:'leader',side:'${s}',cat:'${c}'})">${l}</button>`).join('')}</div></div>`;
-  const BOARDS = [['team', 'Team stats'], ['leaders', 'Game leaders'], ['linescore', 'Score by period'], ['lineups', 'On the floor'], ['box-away', ab(A) + ' box score'], ['box-home', ab(H) + ' box score'], ['shotchart', 'Shot chart']];
+  const BOARDS = [['team', 'Team stats'], ['leaders', 'Game leaders'], ['linescore', 'Score by period'], ['lineups', 'On the floor'], ['box-away', ab(A) + ' box score'], ['box-home', ab(H) + ' box score'], ['shotchart', 'Shot chart'], ['season-away', ab(A) + ' season leaders'], ['season-home', ab(H) + ' season leaders']];
   const waiting = (D.game.ui.requests || []).slice().reverse();
   $('#dr').innerHTML = `<div class="hd"><div><h3>Request a graphic</h3><div style="color:var(--mute);margin-top:4px">It goes to the stats desk, who puts it on air.${FROM !== 'Booth' ? ` Sent as <b>${esc(FROM)}</b>.` : ''}</div></div><button class="btn x" onclick="$('#ov').classList.remove('show');RQ.open=false">Close</button></div>
     <div class="bd rq">
       <h4>Player lower third</h4>
       <div class="grid2"><div><div class="teamh"><i style="background:${col(A)}"></i>${ab(A)} <span style="color:var(--mute);font:500 11px Inter;letter-spacing:0">gold = on the floor</span></div><div class="pl">${plist(A)}</div></div><div><div class="teamh"><i style="background:${col(H)}"></i>${ab(H)}</div><div class="pl">${plist(H)}</div></div></div>
-      <div class="opts" style="margin-top:8px"><span style="color:var(--mute);font-size:13px;align-self:center">${RQ.num ? `#${esc(dn(RQ.num))} ${esc(last(RQ.side, RQ.num))}:` : 'Pick a player, then:'}</span><button class="btn on" onclick="rqPlayer('line')">Tonight</button><button class="btn" onclick="rqPlayer('shoot')">Shooting</button><button class="btn" onclick="rqPlayer('def')">Defense</button></div>
+      <div class="opts" style="margin-top:8px"><span style="color:var(--mute);font-size:13px;align-self:center">${RQ.num ? `#${esc(dn(RQ.num))} ${esc(last(RQ.side, RQ.num))}:` : 'Pick a player, then:'}</span><button class="btn on" onclick="rqPlayer('line')">Tonight</button><button class="btn" onclick="rqPlayer('shoot')">Shooting</button><button class="btn" onclick="rqPlayer('def')">Defense</button><button class="btn" onclick="rqPlayer('season')">Season</button><button class="btn" onclick="rqPlayer('last')">Last game</button></div>
       <h4>Leaders lower third</h4>
       <div class="grid2">${leaders(A)}${leaders(H)}</div>
       <h4>Team lower third</h4>
-      <div class="opts"><button class="btn" onclick="sendReq({type:'team'})">Team comparison</button><button class="btn" onclick="sendReq({type:'teamline',side:'away'})">${ab(A)} team line</button><button class="btn" onclick="sendReq({type:'teamline',side:'home'})">${ab(H)} team line</button></div>
+      <div class="opts"><button class="btn" onclick="sendReq({type:'team'})">Team comparison</button><button class="btn" onclick="sendReq({type:'teamline',side:'away'})">${ab(A)} team line</button><button class="btn" onclick="sendReq({type:'teamline',side:'home'})">${ab(H)} team line</button><button class="btn" onclick="sendReq({type:'teamseason',side:'away'})">${ab(A)} season</button><button class="btn" onclick="sendReq({type:'teamseason',side:'home'})">${ab(H)} season</button></div>
       <h4>Full-screen board</h4>
       <div class="opts">${BOARDS.map(([b, l]) => `<button class="btn" onclick="sendReq({type:'board',board:'${b}'})">${l}</button>`).join('')}</div>
       <h4>Your own text</h4>

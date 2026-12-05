@@ -345,6 +345,18 @@ function boardHTML(b) {
     return boardHead('Shot chart', sub) + body(`<div class="court2"><div><div class="cap">${ab('away')} · ${esc(t('away'))}</div>${courtSVG('away')}</div><div><div class="cap">${ab('home')} · ${esc(t('home'))}</div>${courtSVG('home')}</div></div>`);
   }
   if (b === 'box-home' || b === 'box-away') { const s = b.slice(4); return boardHead(`${ab(s)} box score`, sub) + body(boxTable(s)); }
+  if (b === 'season-home' || b === 'season-away') {
+    // season leaders for one team, from the games archived before tonight
+    const s = b.slice(7), S = (D.season || {})[s];
+    if (!S || !S.gp) return boardHead(`${ab(s)} on the season`, 'First game of the season') + body('<div class="row" style="animation-delay:.3s"><div class="v"></div><div class="lab">No earlier games recorded this season</div><div class="v"></div></div>');
+    const CAT = [['pts', 'Points per game'], ['reb', 'Rebounds per game'], ['ast', 'Assists per game'], ['p3m', '3-pointers per game']];
+    const idOf = x => { const r = (T(s).roster || []).find(y => String(y.num) === String(x.num) && (!x.name || !y.name || String(y.name).toLowerCase() === String(x.name).toLowerCase())); return r ? String(r.id || r.num) : null; };
+    const lp = (c, l, i, mir) => { const x = (S.leaders[c] || [])[0]; if (!x) return ''; const id = idOf(x), ph = id && (D.photos[s] || {})[id];
+      const more = (S.leaders[c] || []).slice(1).map(y => `#${esc(y.num)} ${esc(String(y.name || '').split(' ').pop())} ${esc(y.avg)}`).join(' · ');
+      return `<div class="lp" style="animation-delay:${.09 * i + .3}s"><div class="n" style="${tplate(col(s))}">${ph ? `<img src="${ph}">` : `<span>${esc(x.num)}</span>`}</div><div><div class="cat">${l}</div><div class="who">#${esc(x.num)} ${esc(x.name || '')}</div><div class="ln">${more || `${x.total} in ${x.gp} game${x.gp === 1 ? '' : 's'}`}</div></div><div class="big">${esc(x.avg)}</div></div>`; };
+    const sumRow = [['Record', S.record], ['Points per game', S.ppg], ['Opponent PPG', S.oppg], ['Field goal %', S.fg]].map(([l, v], i) => `<div class="row" style="animation-delay:${.06 * i + .25}s"><div class="v"></div><div class="lab">${l}</div><div class="v" style="text-align:right">${esc(v)}</div></div>`).join('');
+    return boardHead(`${ab(s)} on the season`, `${S.record} · ${S.gp} game${S.gp === 1 ? '' : 's'} before tonight`) + body(`<div class="ldr"><div>${lp('pts', CAT[0][1], 0)}${lp('reb', CAT[1][1], 1)}${lp('ast', CAT[2][1], 2)}${lp('p3m', CAT[3][1], 3)}</div><div>${sumRow}</div></div>`);
+  }
   return '';
 }
 

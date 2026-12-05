@@ -196,7 +196,7 @@ function featuredData() {
     const side = f.side, id = String(f.num);
     const p = R.players[side][id] || E.blankPlayer();
     const L = E.lines(p);
-    const cat = ['line', 'shoot', 'def'].includes(f.cat) ? f.cat : 'line';
+    const cat = ['line', 'shoot', 'def', 'season', 'last'].includes(f.cat) ? f.cat : 'line';
     const r = rosterEntry(side, id);
     const parts = (r.name || '').trim().split(/\s+/);
     Object.assign(base, {
@@ -207,7 +207,27 @@ function featuredData() {
       title: `#${E.dn(id)} ${cap(r.name)}`.trim(), headline: E.CAT_LABEL[cat], line: cat === 'shoot' ? L.shoot : cat === 'def' ? L.def : L.full,
       line2: `${E.fmtMin(p.secs)} MIN · ${p.pf} PF · ${p.pm > 0 ? '+' : ''}${p.pm}`,
     });
+    if (cat === 'season' || cat === 'last') {
+      // season / last game: the same lower third, other numbers (from the archived games, not tonight)
+      const S = seasonBoth()[side], x = S.players[id], y = S.lastLines[id], lg = S.last;
+      let boxes;
+      if (cat === 'season') {
+        Object.assign(base, { headline: x ? `ON THE SEASON · ${x.gp} GAME${x.gp === 1 ? '' : 'S'}` : 'ON THE SEASON', line: x ? `${x.ppg} PPG · ${x.rpg} RPG · ${x.apg} APG` : 'First game of the season', line2: x ? `${x.fg} FG · ${x.p3} 3PT · ${x.ft} FT` : '' });
+        boxes = x ? [['PPG', x.ppg], ['RPG', x.rpg], ['APG', x.apg], ['FG%', x.fg.replace('%', '')]] : [];
+      } else {
+        const vs = lg ? `${lg.home ? 'VS' : 'AT'} ${cap(lg.opp)}` : '';
+        Object.assign(base, { headline: lg ? `LAST GAME ${vs}` : 'LAST GAME', line: !lg ? 'First game of the season' : y ? `${y.pts} PTS · ${y.reb} REB · ${y.ast} AST` : 'Did not play', line2: lg ? `${lg.result} ${lg.us}-${lg.them}${y ? ` · ${y.fg} FG · ${y.p3} 3PT` : ''}` : '' });
+        boxes = y ? [['PTS', y.pts], ['REB', y.reb], ['AST', y.ast], ['FG', y.fg]] : [];
+      }
+      for (let i = 1; i <= 4; i++) { base['label' + i] = boxes[i - 1] ? boxes[i - 1][0] : ''; base['value' + i] = boxes[i - 1] ? String(boxes[i - 1][1]) : ''; }
+      return base;
+    }
     E.boxes(p, cat).forEach((b, i) => { base['label' + (i + 1)] = b[0]; base['value' + (i + 1)] = String(b[1]); });
+  } else if (f.mode === 'teamseason') {
+    const side = f.side === 'away' ? 'away' : 'home', S = seasonBoth()[side];
+    Object.assign(base, { show: 1, team: side, team_name: T[side].name, team_abbr: T[side].abbr, color: T[side].color || '', color2: T[side].color2 || '#ffffff', logo: logoFor(side).file, logo_url: logoFor(side).url, title: cap(T[side].name),
+      headline: S.gp ? `ON THE SEASON · ${S.record}` : 'ON THE SEASON', line: S.gp ? `${S.ppg} PPG · ${S.oppg} OPP PPG · ${S.rpg} RPG` : 'First game of the season', line2: S.gp ? `${S.fg} FG · ${S.p3} 3PT · ${S.topg} TO PER GAME` : '' });
+    (S.gp ? [['RECORD', S.record], ['PPG', S.ppg], ['OPP', S.oppg], ['FG%', S.fg.replace('%', '')]] : []).forEach((b, i) => { base['label' + (i + 1)] = b[0]; base['value' + (i + 1)] = String(b[1]); });
   } else if (f.mode === 'team') {
     const h = R.team.home, a = R.team.away;
     Object.assign(base, { show: 1, title: 'TEAM STATS', headline: `${cap(T.away.abbr)} vs ${cap(T.home.abbr)}`, line: `FG ${pctTxt(a.fgm, a.fga)} - ${pctTxt(h.fgm, h.fga)} | REB ${a.reb}-${h.reb} | TO ${a.to}-${h.to}`, line2: `3PT ${a.p3m}-${a.p3a} vs ${h.p3m}-${h.p3a} | FT ${a.ftm}-${a.fta} vs ${h.ftm}-${h.fta}` });
@@ -469,7 +489,7 @@ function payload() {
     featured: featuredData(), scorebug: scorebug(), leaders: leadersRow(), lastTouch: R.lastTouch, lastFeatured: R.lastFeatured, clock: clockInfo(),
     talking: talkingPoints(), outputDir: OUT, launcher: LAUNCHER, version: { current: VERSION, latest: latestVersion, updatedFrom }, addresses: addresses(),
     arcs: E.ARCS, photos: photosMap(), logos: { home: logoFor('home').url, away: logoFor('away').url },
-    fanLink: Object.assign({}, fan.status), teamRows: TEAM_ROWS.map(([label, f]) => ({ stat: label, home: f(R.team.home), away: f(R.team.away) })),
+    fanLink: Object.assign({}, fan.status), season: seasonBoth(), teamRows: TEAM_ROWS.map(([label, f]) => ({ stat: label, home: f(R.team.home), away: f(R.team.away) })),
   };
 }
 // ---------------------------------------------------------------- fan page (public, read-only)
@@ -549,7 +569,113 @@ function pastGames() {
       pastCache.set(f, { mtime, info }); out.push(info);
     } catch {}
   }
-  return out.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  return out.map(x => Object.assign({}, x, { season: seasonOf(x.date), counts: !seasonCfg.excluded.includes(x.file) })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+// ---------- season and last-game stats, built from the games archived by Start new game
+// A season is a school year (Aug 1 - Jul 31). Every archived game counts unless it's unticked in Setup › Past games
+// (season.json). The game being played now is never included: "on the season" means coming into tonight.
+const SEASON_FILE = path.join(DATA, 'season.json');
+let seasonCfg = Object.assign({ excluded: [] }, readJSON(SEASON_FILE, {}));
+const saveSeason = () => { try { fs.writeFileSync(SEASON_FILE, JSON.stringify(seasonCfg, null, 1)); } catch {} };
+function seasonOf(d) { const t = new Date(d); if (isNaN(t)) return ''; const y = t.getFullYear(), start = t.getMonth() >= 7 ? y : y - 1; return `${start}-${String((start + 1) % 100).padStart(2, '0')}`; }
+const abKey = a => String(a || '').trim().toUpperCase();
+const nmKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const SUM_KEYS = ['pts', 'fgm', 'fga', 'p3m', 'p3a', 'ftm', 'fta', 'oreb', 'dreb', 'reb', 'ast', 'stl', 'blk', 'to', 'pf', 'secs'];
+// one archived game boiled down to what season stats need (cached by file and modified time)
+const sumCache = new Map();
+function gameSummary(f) {
+  const fp = path.join(GAMES, f);
+  let mtime; try { mtime = fs.statSync(fp).mtimeMs; } catch { return null; }
+  const c = sumCache.get(f); if (c && c.mtime === mtime) return c.sum;
+  const g = readPastGame(f); if (!g) return null;
+  const sum = withGame(g, () => {
+    const side = s => {
+      const t = R.team[s], players = [];
+      for (const id of Object.keys(R.players[s])) {
+        const p = R.players[s][id], r = rosterEntry(s, id);
+        const played = p.secs > 0 || p.fga || p.fta || p.reb || p.ast || p.stl || p.blk || p.to || p.pf;
+        if (!played) continue;
+        const row = { num: E.dn(id), name: r.name || '' }; for (const k of SUM_KEYS) row[k] = p[k] || 0;
+        players.push(row);
+      }
+      const tot = {}; for (const k of SUM_KEYS) tot[k] = t[k] || 0; tot.pts = R.state.score[s];
+      return { abbr: abKey(game.teams[s].abbr), name: game.teams[s].name, score: R.state.score[s], tot, players };
+    };
+    return { file: f, date: g.created || new Date(mtime).toISOString(), final: !!R.state.final, home: side('home'), away: side('away') };
+  });
+  sumCache.set(f, { mtime, sum });
+  return sum;
+}
+// the games one team played this season, oldest first (each with that team's side as "us")
+function seasonGames(abbr, season) {
+  const A = abKey(abbr); if (!A) return [];
+  season = season || seasonOf(game.created || Date.now());
+  let files = []; try { files = fs.readdirSync(GAMES).filter(f => f.endsWith('.json') && f !== 'current.json'); } catch {}
+  const out = [];
+  for (const f of files) {
+    if (seasonCfg.excluded.includes(f)) continue;
+    const g = gameSummary(f); if (!g || seasonOf(g.date) !== season) continue;
+    const us = g.home.abbr === A ? 'home' : g.away.abbr === A ? 'away' : null; if (!us) continue;
+    const them = us === 'home' ? 'away' : 'home';
+    out.push({ file: f, date: g.date, home: us === 'home', us: g[us], them: g[them], result: g[us].score > g[them].score ? 'W' : g[us].score < g[them].score ? 'L' : 'T' });
+  }
+  return out.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+}
+const per = (v, gp) => gp ? (Math.round(v / gp * 10) / 10).toFixed(1) : '0.0';
+// season totals and averages for one team: record, team per-game, and every player (matched by number + name)
+function seasonFor(abbr) {
+  const games = seasonGames(abbr);
+  const P = new Map(); // key num|name
+  const team = { gp: games.length, w: 0, l: 0, t: 0, pf: 0, pa: 0 }; for (const k of SUM_KEYS) team[k] = 0;
+  for (const g of games) {
+    team[g.result.toLowerCase()]++; team.pf += g.us.score; team.pa += g.them.score;
+    for (const k of SUM_KEYS) team[k] += g.us.tot[k] || 0;
+    for (const r of g.us.players) {
+      const key = r.num + '|' + nmKey(r.name);
+      const x = P.get(key) || { num: r.num, name: r.name, gp: 0 }; x.gp++;
+      for (const k of SUM_KEYS) x[k] = (x[k] || 0) + r[k];
+      P.set(key, x);
+    }
+  }
+  team.record = `${team.w}-${team.l}${team.t ? '-' + team.t : ''}`;
+  return { abbr: abKey(abbr), games, team, players: [...P.values()], last: games[games.length - 1] || null };
+}
+// find a current roster player in season data: same number and name (or number alone if either has no name)
+function seasonPlayer(S, num, name) {
+  const n = E.dn(num), k = nmKey(name);
+  return S.players.find(x => x.num === n && nmKey(x.name) === k) || S.players.find(x => x.num === n && (!k || !x.name)) || (S.players.filter(x => x.num === n).length === 1 ? S.players.find(x => x.num === n) : null);
+}
+function seasonLine(x) {
+  if (!x) return null;
+  return { gp: x.gp, ppg: per(x.pts, x.gp), rpg: per(x.reb, x.gp), apg: per(x.ast, x.gp), spg: per(x.stl, x.gp), bpg: per(x.blk, x.gp), p3pg: per(x.p3m, x.gp), mpg: per(x.secs / 60, x.gp),
+    fg: pctTxt(x.fgm, x.fga), p3: pctTxt(x.p3m, x.p3a), ft: pctTxt(x.ftm, x.fta), pts: x.pts, reb: x.reb, ast: x.ast, p3m: x.p3m };
+}
+// season numbers for both teams in tonight's game (for graphics, the booth and the payload); cached until the archive changes
+let seasonMemo = null;
+function seasonBoth() {
+  let stamp = ''; try { stamp = fs.readdirSync(GAMES).filter(f => f !== 'current.json').map(f => f + fs.statSync(path.join(GAMES, f)).mtimeMs).join() + JSON.stringify(seasonCfg.excluded) + game.teams.home.abbr + game.teams.away.abbr + seasonOf(game.created) + JSON.stringify([game.teams.home.roster, game.teams.away.roster]); } catch {}
+  if (seasonMemo && seasonMemo.stamp === stamp) return seasonMemo.data;
+  const data = {};
+  for (const side of ['home', 'away']) {
+    const S = seasonFor(game.teams[side].abbr);
+    const lg = S.last;
+    const leaders = cat => S.players.filter(x => x.gp && x[cat]).map(x => ({ num: x.num, name: x.name, gp: x.gp, total: x[cat], avg: per(x[cat], x.gp) })).sort((a, b) => b.avg - a.avg || b.total - a.total).slice(0, 3);
+    data[side] = {
+      season: seasonOf(game.created), gp: S.team.gp, record: S.team.record, ppg: per(S.team.pf, S.team.gp), oppg: per(S.team.pa, S.team.gp),
+      fg: pctTxt(S.team.fgm, S.team.fga), p3: pctTxt(S.team.p3m, S.team.p3a), ft: pctTxt(S.team.ftm, S.team.fta), rpg: per(S.team.reb, S.team.gp), apg: per(S.team.ast, S.team.gp), topg: per(S.team.to, S.team.gp),
+      last: lg ? { opp: lg.them.name, oppAbbr: lg.them.abbr, home: lg.home, result: lg.result, us: lg.us.score, them: lg.them.score, date: lg.date } : null,
+      leaders: { pts: leaders('pts'), reb: leaders('reb'), ast: leaders('ast'), p3m: leaders('p3m'), stl: leaders('stl') },
+      players: {}, lastLines: {},
+    };
+    // tonight's roster: season line and last-game line per player id
+    for (const id of allIds(side)) {
+      const r = rosterEntry(side, id);
+      const x = seasonPlayer(S, id, r.name); if (x) data[side].players[id] = seasonLine(x);
+      if (lg) { const y = seasonPlayer({ players: lg.us.players.map(p => Object.assign({ gp: 1 }, p)) }, id, r.name); data[side].lastLines[id] = y ? { pts: y.pts, reb: y.reb, ast: y.ast, stl: y.stl, blk: y.blk, fg: `${y.fgm}-${y.fga}`, p3: `${y.p3m}-${y.p3a}`, ft: `${y.ftm}-${y.fta}`, min: E.fmtMin(y.secs) } : null; }
+    }
+  }
+  seasonMemo = { stamp, data };
+  return data;
 }
 function readPastGame(name) { const fp = pastGameFile(name); if (!fp) return null; try { const g = JSON.parse(fs.readFileSync(fp, 'utf8')); return g && g.teams && Array.isArray(g.plays) ? g : null; } catch { return null; } }
 
@@ -639,15 +765,15 @@ function clockAction(action, value) {
 
 // ---------------------------------------------------------------- featured / Stream Deck actions
 function setFeatured(f, why) { if (f.mode !== 'clear') game.ui.lastFeatured = f; game.ui.featured = f; game.ui.featuredSeq = (game.ui.featuredSeq || 0) + 1; changed(why || 'featured'); return describeFeatured(); }
-const BOARDS = ['off', 'team', 'leaders', 'linescore', 'lineups', 'shotchart', 'box-home', 'box-away'];
+const BOARDS = ['off', 'team', 'leaders', 'linescore', 'lineups', 'shotchart', 'box-home', 'box-away', 'season-home', 'season-away'];
 function setBoard(b) { game.ui.board = BOARDS.includes(b) ? b : 'off'; game.ui.boardSeq = (game.ui.boardSeq || 0) + 1; changed('board ' + game.ui.board); return game.ui.board === 'off' ? 'Board cleared' : 'Board: ' + game.ui.board; }
 function describeFeatured() { const f = featuredData(); if (!f.show) return 'Graphic cleared'; return `${f.title || f.headline}: ${f.line}`.slice(0, 120); }
 function featureLeader(side, cat) { const L = E.leaders(R, side)[cat]; if (!L) return null; return setFeatured({ mode: 'player', side, num: L.num, cat: cat === 'stl' || cat === 'blk' || cat === 'def' ? 'def' : cat === 'p3m' ? 'shoot' : 'line' }, `feature ${side} ${cat} leader`); }
 // ---------------------------------------------------------------- booth requests
 // The booth can ask for any graphic; it waits on the stats screen (or /sd/request) until someone loads it.
 const LEADER_CAT = { pts: 'top scorer', reb: 'top rebounder', ast: 'assist leader', p3m: '3-point leader', def: 'steals + blocks leader' };
-const BOARD_NAME = { team: 'Team stats board', leaders: 'Game leaders board', linescore: 'Score by period board', lineups: 'On the floor board', shotchart: 'Shot chart board', 'box-home': 'Home box score board', 'box-away': 'Away box score board' };
-const CAT_NAME = { line: 'tonight', shoot: 'shooting', def: 'defense' };
+const BOARD_NAME = { 'season-home': 'Home season leaders board', 'season-away': 'Away season leaders board', team: 'Team stats board', leaders: 'Game leaders board', linescore: 'Score by period board', lineups: 'On the floor board', shotchart: 'Shot chart board', 'box-home': 'Home box score board', 'box-away': 'Away box score board' };
+const CAT_NAME = { line: 'tonight', shoot: 'shooting', def: 'defense', season: 'on the season', last: 'last game' };
 function makeRequest(b) {
   const A = s => cap(game.teams[s].abbr);
   const side = b.side === 'away' ? 'away' : 'home';
@@ -661,7 +787,8 @@ function makeRequest(b) {
   if (type === 'leader') { const cat = LEADER_CAT[b.cat] ? b.cat : 'pts'; return Object.assign(base, { side, cat, key: `l|${side}|${cat}`, label: `${A(side)} ${LEADER_CAT[cat]}` }); }
   if (type === 'team') return Object.assign(base, { key: 't', label: 'Team comparison lower third' });
   if (type === 'teamline') return Object.assign(base, { side, key: `tl|${side}`, label: `${A(side)} team line` });
-  if (type === 'board') { if (!BOARD_NAME[b.board]) return null; const label = b.board === 'box-home' ? `${A('home')} box score board` : b.board === 'box-away' ? `${A('away')} box score board` : BOARD_NAME[b.board]; return Object.assign(base, { board: b.board, key: `b|${b.board}`, label }); }
+  if (type === 'teamseason') return Object.assign(base, { side, key: `ts|${side}`, label: `${A(side)} season (team)` });
+  if (type === 'board') { if (!BOARD_NAME[b.board]) return null; const label = /^(box|season)-(home|away)$/.test(b.board) ? `${A(b.board.split('-')[1])} ${b.board.startsWith('box') ? 'box score' : 'season leaders'} board` : BOARD_NAME[b.board]; return Object.assign(base, { board: b.board, key: `b|${b.board}`, label }); }
   if (type === 'text') {
     const title = String(b.title || '').slice(0, 60), line = String(b.line || '').slice(0, 120), headline = String(b.headline || '').slice(0, 40);
     if (!title && !line) return null;
@@ -675,6 +802,7 @@ function loadRequest(r) {
   if (t === 'leader') return featureLeader(r.side, r.cat) || `No ${LEADER_CAT[r.cat] || 'leader'} yet`;
   if (t === 'team') return setFeatured({ mode: 'team' }, 'load request');
   if (t === 'teamline') return setFeatured({ mode: 'teamline', side: r.side }, 'load request');
+  if (t === 'teamseason') return setFeatured({ mode: 'teamseason', side: r.side }, 'load request');
   if (t === 'board') return setBoard(r.board);
   if (t === 'text') return setFeatured({ mode: 'text', title: r.title, headline: r.headline || '', line: r.line, line2: '' }, 'load request');
   return 'Unknown request';
@@ -706,6 +834,7 @@ function streamDeck(cmd, q) {
           return setFeatured({ mode: 'player', side: sd, num: String(n).includes('~') ? String(n) : resolveNum(sd, n), cat: q.get('cat') || 'line' }, 'feature player');
         }
         case 'team': return team ? setFeatured({ mode: 'teamline', side: sideOf(team) }, 'feature team line') : setFeatured({ mode: 'team' }, 'feature team');
+        case 'teamseason': case 'season': return setFeatured({ mode: 'teamseason', side: sideOf(team || 'home') }, 'feature team season');
         case 'text': return setFeatured({ mode: 'text', title: q.get('title') || '', headline: q.get('headline') || '', line: q.get('line') || '', line2: q.get('line2') || '' }, 'feature text');
         case 'next': { const list = rotationList(); game.ui.rotation = ((game.ui.rotation || 0) + 1) % list.length; return setFeatured(list[game.ui.rotation], 'feature next'); }
         case 'clear': case 'off': return setFeatured({ mode: 'clear' }, 'feature clear');
@@ -815,6 +944,13 @@ const server = http.createServer(async (req, res) => {
       return g ? send(res, 200, withGame(g, printData)) : send(res, 404, { error: 'That game file was not found' });
     }
     if (p === '/api/pastgames') return send(res, 200, pastGames());
+    if (p === '/api/season/count' && req.method === 'POST') {
+      // tick / untick a past game for season stats (a scrimmage, say)
+      const b = await body(req), f = pastGameFile(b.file) ? path.basename(b.file) : null;
+      if (!f) return send(res, 404, { error: 'That game file was not found' });
+      seasonCfg.excluded = seasonCfg.excluded.filter(x => x !== f); if (!b.counts) seasonCfg.excluded.push(f);
+      saveSeason(); changed('season games'); return send(res, 200, { ok: true });
+    }
     if (p === '/export/pastgame') {
       const fp = pastGameFile(u.searchParams.get('game'));
       if (!fp) return send(res, 404, 'not found', 'text/plain');

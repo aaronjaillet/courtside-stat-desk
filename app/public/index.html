@@ -250,6 +250,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
       <h3>On-air lower third</h3>
       <div class="fprev" id="fprev"></div>
       <div class="row" style="margin-bottom:6px" id="fteam"></div>
+      <div class="row" style="margin-bottom:6px;align-items:center" id="fcat"></div>
       <div class="fbtns">
         <button data-f="feature/last">Last play's player</button>
         <button data-f="feature/scorer">Top scorer</button>
@@ -257,6 +258,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
         <button data-f="feature/assists">Assist leader</button>
         <button data-f="feature/shooter">3-point leader</button>
         <button data-f="feature/team">Team line</button>
+        <button data-f="feature/teamseason">Team season</button>
         <button data-f="feature/next">Next in rotation ▶</button>
         <button data-f="feature/clear">Clear lower third</button>
       </div>
@@ -265,7 +267,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
         <button data-b="team">Team stats</button><button data-b="leaders">Game leaders</button>
         <button data-b="linescore">Score by period</button><button data-b="lineups">On the floor</button>
         <button data-b="box-away">Box: away</button><button data-b="box-home">Box: home</button>
-        <button data-b="shotchart">Shot chart</button><button data-b="off">Board off</button>
+        <button data-b="shotchart">Shot chart</button><button data-b="season-away">Season: away</button><button data-b="season-home">Season: home</button><button data-b="off">Board off</button>
       </div>
       <h3 style="margin-top:12px">Scorebug info tab</h3>
       <div class="row"><input id="infoTxt" placeholder="e.g. SENIOR NIGHT (blank = automatic)" style="flex:1" maxlength="24"><button id="infoSet">Set</button></div>
@@ -320,7 +322,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
     <label style="display:inline-block"><button onclick="this.nextElementSibling.click()">Load game file</button><input type="file" id="loadFile" accept=".json" style="display:none"></label>
   </div>
   <h3 style="margin:18px 0 4px">Past games</h3>
-  <p class="mut sm" style="margin:0 0 8px">Games are saved here when you press <b>Start new game</b>. Opening one doesn't change the game you're on.</p>
+  <p class="mut sm" style="margin:0 0 8px">Games are saved here when you press <b>Start new game</b>. Opening one doesn't change the game you're on. <b>Season</b>: games from August through July count toward season and last-game graphics for the teams in them; untick a game (a scrimmage, say) to leave it out.</p>
   <div id="pastGames" class="mut sm">Loading…</div>
   <p class="sm" id="verLine" style="margin:12px 0 0"></p>
   <p class="mut sm" id="setupInfo"></p>
@@ -334,7 +336,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const other = t => t === 'home' ? 'away' : 'home';
 const dn = id => String(id ?? '').split('~')[0];
 const pid = r => String(r.id || r.num);
-let D = null, sel = null /* {side, p} p='' = team */, armed = null /* bench player waiting to sub in {side,p} */, prompt = null, editId = null, statTab = 'away', fTeam = 'home';
+let D = null, sel = null /* {side, p} p='' = team */, armed = null /* bench player waiting to sub in {side,p} */, prompt = null, editId = null, statTab = 'away', fTeam = 'home', fCat = 'line';
 let pendingLoc = null, clockRecv = 0;
 
 function toast(t) { const x = $('#toast'); x.textContent = t; x.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => x.style.display = 'none', 2200); }
@@ -766,6 +768,10 @@ function renderAll() {
   $('#fprev').style.borderLeftColor = fe.color || 'var(--acc)';
   const ft = $('#fteam'); ft.innerHTML = '';
   ['away', 'home'].forEach(s => ft.append(el('button', { class: fTeam === s ? 'on' : '', onclick: () => { fTeam = s; renderAll(); } }, ab(s))));
+  // what a player graphic shows: tonight, on the season, or last game (box score rows and "Last play's player")
+  const fc = $('#fcat'); fc.innerHTML = '';
+  fc.append(el('span', { class: 'mut sm', style: 'margin-right:4px' }, 'Player graphics:'));
+  [['line', 'Tonight'], ['season', 'Season'], ['last', 'Last game']].forEach(([c, l]) => fc.append(el('button', { class: fCat === c ? 'on' : '', onclick: () => { fCat = c; renderAll(); } }, l)));
   const rq = D.game.ui.requests || [];
   $('#reqCard').style.display = rq.length ? '' : 'none';
   const badge = $('#reqBadge'); badge.hidden = !rq.length; badge.textContent = `📺 ${rq.length} booth request${rq.length === 1 ? '' : 's'}`;
@@ -844,7 +850,7 @@ function renderStats() {
       `<table><tr><th>Scoring</th><th>Time</th><th>Score</th></tr>${D.scoring.slice().reverse().slice(0, 30).map(x => `<tr><td>${esc(ab(x.side))} ${x.pts}: ${esc(x.who)}</td><td>P${x.per} ${x.clock}</td><td>${x.away}-${x.home}</td></tr>`).join('')}</table>`;
   }
 }
-window.featurePlayer = async (side, id) => toast(await api(`/sd/feature/player?team=${side}&num=${encodeURIComponent(id)}`));
+window.featurePlayer = async (side, id) => toast(await api(`/sd/feature/player?team=${side}&num=${encodeURIComponent(id)}&cat=${fCat}`));
 
 // ---------- version / updates
 let quitArmed = 0;
@@ -952,12 +958,13 @@ async function loadPastGames() {
   let list; try { list = await api('/api/pastgames'); } catch { box.textContent = 'Could not load past games.'; return; }
   if (!Array.isArray(list) || !list.length) { box.textContent = 'No past games yet.'; return; }
   const q = f => encodeURIComponent(f);
-  box.innerHTML = `<table class="past"><tr><th>Date</th><th>Game</th><th></th></tr>${list.map(g => {
+  box.innerHTML = `<table class="past"><tr><th>Season</th><th>Date</th><th>Game</th><th></th></tr>${list.map(g => {
     const d = new Date(g.date); const ds = isNaN(d) ? '' : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-    return `<tr><td>${esc(ds)}</td><td><b>${esc(g.awayAbbr)} ${g.awayScore}</b> at <b>${esc(g.homeAbbr)} ${g.homeScore}</b> <span class="mut">· ${esc(g.status)}</span><div class="mut" style="font-size:12px">${esc(g.away)} at ${esc(g.home)}</div></td>
+    return `<tr><td style="white-space:nowrap"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${g.counts ? 'checked' : ''} onchange="seasonCount('${esc(g.file)}', this.checked)" style="width:18px;height:18px">${esc(g.season)}</label></td><td>${esc(ds)}</td><td><b>${esc(g.awayAbbr)} ${g.awayScore}</b> at <b>${esc(g.homeAbbr)} ${g.homeScore}</b> <span class="mut">· ${esc(g.status)}</span><div class="mut" style="font-size:12px">${esc(g.away)} at ${esc(g.home)}</div></td>
       <td style="white-space:nowrap;text-align:right"><a href="/print?game=${q(g.file)}" target="_blank"><button>🖨 View / print</button></a> <a href="/export/pastgame.csv?game=${q(g.file)}"><button>CSV</button></a> <a href="/export/pastgame?game=${q(g.file)}"><button title="Download the game file">⬇</button></a></td></tr>`;
   }).join('')}</table>`;
 }
+window.seasonCount = async (file, counts) => { const r = await apiTry('/api/season/count', 'POST', { file, counts }); toast(r && r.ok ? (counts ? 'Counts toward season stats' : 'Left out of season stats') : 'Could not change that'); };
 $('#setupBtn').addEventListener('click', loadPastGames);
 $('#setupBtn').onclick = openSetup;
 $('#closeSetup').onclick = () => $('#setup').classList.remove('show');
@@ -1044,7 +1051,7 @@ $('#infoSet').onclick = async () => { await api('/api/info', 'POST', { text: $('
 document.querySelectorAll('[data-b]').forEach(b => b.onclick = async () => toast((await api('/api/board', 'POST', { board: b.dataset.b })).text));
 document.querySelectorAll('[data-f]').forEach(b => b.onclick = async () => {
   const f = b.dataset.f; const noTeam = ['feature/last', 'feature/next', 'feature/clear'].includes(f);
-  toast(await api('/sd/' + f + (noTeam ? '' : '?team=' + fTeam)));
+  toast(await api('/sd/' + f + (noTeam ? (f === 'feature/last' ? '?cat=' + fCat : '') : '?team=' + fTeam)));
 });
 document.addEventListener('keydown', e => {
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;

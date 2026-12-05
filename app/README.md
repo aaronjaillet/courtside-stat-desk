@@ -77,6 +77,16 @@ The **booth screen** is read-only and updates live:
 - tap a player for their full line, a **prep note** that's saved for the crew, and **Request graphic**
 - **📺 Request** asks the stats desk for any graphic: a player lower third (tonight, shooting or defense), a leader (top scorer, rebounder, assists, threes, steals + blocks) for either team, the team comparison or a team line, any full-screen board, or your own text. Requests show on the stats screen (a badge in the top bar and the *Booth requests* card) until someone presses **Load** or the `/sd/request` Stream Deck button; the booth sees what's still waiting and can withdraw its own.
 
+## Season and last-game graphics
+
+Every game archived with **Start new game** feeds season stats. A season is a school year (August through July), and only games played **before tonight** count, so the numbers don't move while you enter stats. In **Setup › Past games**, untick a game (a scrimmage, say) to leave it out. Players are matched by jersey number and name (or number alone when a name is missing); teams by abbreviation, so keep each team's abbreviation the same all season.
+
+- **Player graphics: Tonight / Season / Last game** in the on-air panel sets what a tap on a box score row (or *Last play's player*) shows. *Season*: PPG, RPG, APG and FG% with games played. *Last game*: their line from the team's previous game, the opponent and the result.
+- **Team season** lower third: record, points for and against per game, shooting.
+- **Season: away / home** boards: the team's season leaders (points, rebounds, assists, 3-pointers per game) next to the record and team averages.
+- The booth's player card shows the season and last-game lines, and the booth can request all of these. Stream Deck: `feature/player?…&cat=season` or `&cat=last`, `feature/teamseason?team=home`, `board/season-home`.
+- Season numbers only cover games you tracked, so an opponent's numbers only include games against teams you've broadcast.
+
 ## Fan link (live stats for fans, from anywhere)
 
 **📲 Share › Turn on fan link** gives you a public web address (https://….trycloudflare.com) with a QR code. Fans and parents open it on their phones, in the stands or at home, with no Wi-Fi password: the scoreboard and running clock, each team's box score, team stats, score by period and play-by-play, updating every few seconds.
