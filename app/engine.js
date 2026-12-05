@@ -19,6 +19,9 @@
  *   held    {side?}           held ball: possession by the arrow, arrow flips
  *   endp    {}                end of period
  *   adjust  {side, pts}       score fix
+ *   tfoul   {side, n}         team fouls fix: +n / -n this period (or half), never below 0
+ *   toadj   {side, n}         timeouts-left fix: +n gives timeouts back, -n takes them away
+ *   arrow   {side}            possession arrow fix: the arrow now points to side
  *   note    {text}
  */
 
@@ -164,7 +167,7 @@ function replay(game, opts = {}) {
     if (c !== null && p.type !== 'endp') advance(c);
     const id = has(p.p) ? String(p.p) : '';
     let desc = '', scored = 0;
-    if (!['sub', 'timeout', 'media', 'note', 'endp', 'adjust', 'tip', 'held', 'foul'].includes(p.type) && !(p.type === 'ft' && pendingFlip && pendingFlip.side === s)) pendingFlip = null;
+    if (!['sub', 'timeout', 'media', 'note', 'endp', 'adjust', 'tfoul', 'toadj', 'arrow', 'tip', 'held', 'foul'].includes(p.type) && !(p.type === 'ft' && pendingFlip && pendingFlip.side === s)) pendingFlip = null;
     if (['shot', 'ft', 'reb', 'to', 'foul', 'tip', 'held'].includes(p.type)) st.started = true;
 
     switch (p.type) {
@@ -287,6 +290,19 @@ function replay(game, opts = {}) {
         break;
       }
       case 'adjust': { const v = num(p.pts); st.score[s] += v; team[s].pts += v; team[s].per[st.per - 1] = (team[s].per[st.per - 1] || 0) + v; desc = `Score adjustment: ${(T[s].abbr || s).toUpperCase()} ${v >= 0 ? '+' : ''}${v}`; break; }
+      case 'tfoul': {
+        const v = num(p.n), b = bucket(st.per), tm = team[s];
+        tm.fouls[b] = Math.max(0, (tm.fouls[b] || 0) + v);
+        desc = `Team fouls correction: ${(T[s].abbr || s).toUpperCase()} ${v >= 0 ? '+' : ''}${v} · team fouls ${tm.fouls[b]}`;
+        break;
+      }
+      case 'toadj': {
+        const v = num(p.n);
+        st.to[s] = Math.max(0, st.to[s] + v);
+        desc = `Timeouts correction: ${(T[s].abbr || s).toUpperCase()} ${v >= 0 ? '+' : ''}${v} · ${st.to[s]} left`;
+        break;
+      }
+      case 'arrow': { st.arrow = s; desc = `Possession arrow set to ${(T[s].abbr || s).toUpperCase()}`; break; }
       case 'media': desc = 'Media timeout'; break;
       case 'note': desc = p.text || 'Note'; break;
       default: desc = p.type;

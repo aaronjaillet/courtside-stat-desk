@@ -50,7 +50,8 @@ The screen has three columns: the away team on the left, the home team on the ri
 8. **Shot chart (optional):** tap the court where the shot was taken, then the shot button. The court tells you whether it was a 2 or a 3, and paint shots are marked automatically.
 9. **Media timeout** stops the clock and shows MEDIA TIMEOUT on the scorebug info tab without charging either team.
 10. **End period** (tap twice) moves to the next quarter, resets team fouls, resets the clock and gives the ball to the arrow team. It goes to overtime when the game is tied and shows FINAL when it isn't.
-11. **Mistake?** Tap any play in *Plays* to change it or delete it. Everything after it is recalculated, because the game is stored as a play log and replayed (the same as StatWoman).
+11. **Match the gym scoreboard:** **± Adjust** (top bar) has − / + for each team's score, team fouls (this quarter or half) and timeouts left, plus the possession arrow. To flip just the arrow, tap *Arrow → …* under the period twice. Each correction is saved as a play, so it shows in *Plays* and Undo works on it. The fan page shows score corrections but not the others.
+12. **Mistake?** Tap any play in *Plays* to change it or delete it. Everything after it is recalculated, because the game is stored as a play log and replayed (the same as StatWoman).
 
 Worked out automatically: score by period, team fouls and bonus, timeouts left, possession and the arrow, fouled out (5), offensive and defensive rebounds, points off turnovers, second-chance points, bench points, largest lead, longest run, lead changes and ties, possessions, and time of possession.
 
