@@ -129,6 +129,9 @@ tr.tot td{font-weight:700;border-top:2px solid var(--line)}
 .modal .card{width:min(1000px,100%)}
 table.past{width:100%;border-collapse:collapse}table.past td,table.past th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;font-size:14px;color:var(--ink)}table.past th{font-size:12px;color:var(--mute)}
 #qs{align-items:center}
+/* free throws: the window sits over the middle column only, so both team columns stay tappable for subs between free throws */
+#qs.ftmode{background:transparent;pointer-events:none;padding:0;display:block}
+#qs.ftmode .qs{pointer-events:auto;position:fixed;box-shadow:0 10px 40px rgba(0,0,0,.6);border:2px solid var(--acc)}
 .qs{width:min(820px,100%);padding:16px}
 .qs .qh{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
 .qs .qh h2{margin:0;font:600 24px Oswald;text-transform:uppercase;margin-right:auto}
@@ -558,7 +561,7 @@ function renderPrompt() {
 //        and-1 / fouled -> 'ft' (one big ✓ / ✗ per free throw) -> missed last FT -> rebound
 let QS = null;
 const qsOpen = () => $('#qs').classList.contains('show');
-function qsClose() { QS = null; $('#qs').classList.remove('show'); }
+function qsClose() { QS = null; $('#qs').classList.remove('show', 'ftmode'); }
 function openQuick(loc) {
   const side = (sel && sel.side) || (D.state.poss && !D.state.final ? D.state.poss : null) || (QS && QS.side) || 'home';
   QS = { step: 'shot', loc, side };
@@ -576,9 +579,17 @@ function andOne(side, shooter, fouler) {
   openFT(side, shooter, 1, 'and1');
 }
 function qsBtn(side, id, label, onclick, on) { return el('button', { class: 'pl' + (on ? ' on' : ''), style: `--tc:${col(side)}`, onclick }, el('b', {}, '#' + dn(id)), ' ' + label); }
+function placeFT() {
+  const ft = !!QS && QS.step === 'ft', card = $('#qsCard');
+  $('#qs').classList.toggle('ftmode', ft);
+  if (!ft) { card.style.left = card.style.top = card.style.width = ''; return; }
+  const r = $('#center').getBoundingClientRect();
+  card.style.left = Math.max(4, r.left) + 'px'; card.style.width = Math.min(r.width, innerWidth - 8) + 'px'; card.style.top = Math.max(60, r.top + 150) + 'px';
+}
+addEventListener('resize', () => { if (qsOpen()) placeFT(); });
 function renderQuick() {
   const box = $('#qsCard'); if (!QS || !D) { qsClose(); return; }
-  box.innerHTML = '';
+  box.innerHTML = ''; placeFT();
   const Q = QS, side = Q.side, o = other(side);
   const close = el('button', { onclick: qsClose }, '✕');
   const done = (t = 'Done') => el('button', { class: 'done on', onclick: qsClose }, t);
@@ -645,7 +656,7 @@ function renderQuick() {
       else { liveBallStart(); Object.assign(Q, { step: 'missed', ft: true }); renderQuick(); }
     };
     box.append(el('div', { class: 'big' }, el('button', { class: 'm', onclick: () => ft(true) }, '✓ Made'), el('button', { class: 'x', onclick: () => ft(false) }, '✗ Missed')));
-    box.append(el('div', { class: 'mut sm' }, Q.from === 'and1' ? 'The basket counts. This is the and-1 free throw.' : 'Shooting foul: no shot attempt is charged.'));
+    box.append(el('div', { class: 'mut sm' }, (Q.from === 'and1' ? 'The basket counts. This is the and-1 free throw.' : 'Shooting foul: no shot attempt is charged.') + ' Subs: tap a bench player, then who comes out. This window stays open.'));
     return;
   }
 }

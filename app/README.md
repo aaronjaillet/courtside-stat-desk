@@ -45,7 +45,7 @@ The screen has three columns: the away team on the left, the home team on the ri
    - after a turnover: *Stolen by?* and the kind of turnover
    - after a steal: *Who turned it over?*
    - after a foul: the kind of foul (personal, shooting, offensive, technical, intentional, flagrant) and *Fouled who?*. Tapping the fouled player selects them, so their free throws are one tap each.
-6. **Subs:** tap a bench player, then the player coming out.
+6. **Subs:** tap a bench player, then the player coming out. Subs between free throws work too: the free-throw window sits over the middle column only, so both teams' players stay tappable and the window stays open for the next shot.
 7. **Team stats:** tap the team's name bar, then REB (team rebound) or TO (team turnover). Each team also has **Timeout** and **Bench technical** buttons.
 8. **Quick shot entry (fastest):** tap the court (top of the middle column) where the shot was taken. A window opens with three columns of the five players on the floor: **✓ Made**, **✗ Missed** and **Fouled** (no shot, free throws). One tap picks the result and the shooter. The court decides 2 or 3 and marks paint shots. It opens on the team with the ball; tap the other team's name to switch.
    - After a make the window closes and the follow-up bar shows *Assisted by?*, *In the paint* / *Fast break* and **And-1? Fouled by:**. Tap the defender and a big ✓ / ✗ for the free throw follows. The bar sits over the action buttons so the court never moves; tapping a player or **Done** brings the buttons back. Or ignore it and tap the court for the next shot.
