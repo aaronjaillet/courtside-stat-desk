@@ -36,8 +36,8 @@ For a doubleheader, load the girls teams for the first game. After it, press **S
 The screen has three columns: the away team on the left, the home team on the right, and the action pad in the middle.
 
 1. **Starters:** tap five bench players for each team. They go straight onto the floor.
-2. **Tip:** tap *Tip won by …*. That also sets the possession arrow.
-3. **Clock:** tap **▶ START** (or press the Space bar). Every play is stamped with this clock, which is what gives you **minutes played, plus/minus and time of possession**. The clock stops by itself on fouls, timeouts, violations and held balls; tap START again on the inbound. Tap the clock digits to type a correction (`512` = 5:12), or use −1/+1 to match the gym scoreboard.
+2. **Tip:** tap *Tip won by …* when the ball is tipped. That starts the clock and sets the possession arrow.
+3. **Clock:** after the tip, tap **▶ START** (or press the Space bar) whenever play resumes. Every play is stamped with this clock, which is what gives you **minutes played, plus/minus and time of possession**. The clock stops by itself on fouls, timeouts, violations and held balls; tap START again on the inbound. Tap the clock digits to type a correction (`512` = 5:12), or use −1/+1 to match the gym scoreboard.
 4. **Stats are player first:** tap the player, then what they did: **2 ✓ / 3 ✓ / FT ✓**, **2 ✗ / 3 ✗ / FT ✗**, **REB**, **AST**, **TO**, **STL**, **BLK**, **FOUL**.
 5. A **follow-up bar** suggests the next tap. You can always ignore it and keep going:
    - after a made basket: *Assisted by?* (plus *In the paint* / *Fast break*)

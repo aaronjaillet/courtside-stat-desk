@@ -711,7 +711,7 @@ function renderSel() {
 function renderMisc() {
   const m = $('#misc'); m.innerHTML = '';
   const st = D.state;
-  if (!st.started) for (const s of ['away', 'home']) m.append(el('button', { onclick: () => post({ type: 'tip', side: s }) }, `Tip won by ${ab(s)}`));
+  if (!st.started) for (const s of ['away', 'home']) m.append(el('button', { onclick: () => { post({ type: 'tip', side: s }); if (!D.clock.running && liveLeft() > 0) setTimeout(() => clockDo('start'), 150); toast(`${ab(s)} wins the tip · clock running`); } }, `Tip won by ${ab(s)}`));
   else m.append(el('button', { onclick: e => tapTwice(e.currentTarget, 'Tap again: held ball', () => post({ type: 'held' })), title: 'Possession goes by the arrow, the arrow flips' }, `Held ball (arrow ${st.arrow ? ab(st.arrow) : '—'})`));
   m.append(el('button', { onclick: () => { post({ type: 'media' }); toast('Media timeout: clock stopped'); }, title: 'Stops the clock; no team is charged a timeout' }, '📺 Media timeout'));
   m.append(el('button', { onclick: e => tapTwice(e.currentTarget, `End the ${st.perText}?`, () => { post({ type: 'endp' }); prompt = null; renderPrompt(); }) }, st.final ? 'Game is final' : `End ${st.perText}`));
