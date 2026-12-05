@@ -71,14 +71,17 @@ module.exports = function fanLink({ dataDir, port, log }) {
       try { exe = await download(); } catch (e) { fail('Could not download cloudflared: ' + e.message + '. Check the internet connection.'); return; }
     }
     if (!status.on) { set({ state: 'off' }); return; } // turned off while downloading
+    // the fan page server must answer here first, or Cloudflare shows fans "Bad gateway"
+    if (!(await localOK())) { fail('The fan page server on this computer is not answering yet'); return; }
+    if (!status.on || child) return;
     log('Fan link: starting a Cloudflare quick tunnel');
-    const c = cp.spawn(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const c = cp.spawn(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port()}`], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     child = c;
     let tail = '';
     const read = d => {
       const s = String(d); tail = (tail + s).slice(-2000);
       const m = s.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
-      if (m && status.url !== m[0]) { fails = 0; set({ state: 'live', url: m[0], error: '', since: Date.now() }); log('Fan link is live: ' + m[0]); }
+      if (m && status.url !== m[0]) { fails = 0; set({ state: 'live', url: m[0], error: '', since: Date.now() }); log('Fan link is live: ' + m[0]); watch(c); }
     };
     c.stdout.on('data', read); c.stderr.on('data', read);
     c.on('error', e => { if (child === c) child = null; fail('cloudflared could not start: ' + e.message); });
@@ -93,6 +96,27 @@ module.exports = function fanLink({ dataDir, port, log }) {
     setTimeout(() => { if (child === c && status.state !== 'live') { try { c.kill(); } catch {} } }, 45000).unref();
   }
 
+  async function localOK() {
+    try { const r = await fetch(`http://127.0.0.1:${port()}/fans.json`, { signal: AbortSignal.timeout(3000) }); return r.ok; } catch { return false; }
+  }
+  // While live, check the page the way fans reach it. If Cloudflare can't reach this computer's fan page
+  // (Bad gateway) or the local server stopped answering, say so and start a fresh tunnel.
+  let watchTimer = null;
+  function watch(c) {
+    clearInterval(watchTimer);
+    let misses = 0;
+    watchTimer = setInterval(async () => {
+      if (child !== c || status.state !== 'live') { clearInterval(watchTimer); return; }
+      let ok = await localOK(), why = 'the fan page server on this computer stopped answering';
+      if (ok) {
+        try { const r = await fetch(status.url + '/fans.json', { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'CourtsideStatDesk-check' } }); ok = r.ok || r.status === 304; if (!ok) why = `fans get an error (${r.status}${r.status === 502 ? ' Bad gateway' : ''})`; }
+        catch { ok = true; } // this computer can't check its own public address (some networks): not a reason to restart
+      }
+      misses = ok ? 0 : misses + 1;
+      if (misses >= 2) { clearInterval(watchTimer); log('Fan link: ' + why + ', restarting the tunnel'); set({ error: why }); try { c.kill(); } catch {} }
+    }, 20000);
+    watchTimer.unref();
+  }
   function fail(msg) {
     fails++;
     log('Fan link: ' + msg);
@@ -101,7 +125,7 @@ module.exports = function fanLink({ dataDir, port, log }) {
   }
 
   function stop() {
-    clearTimeout(retryTimer);
+    clearTimeout(retryTimer); clearInterval(watchTimer);
     const c = child; child = null;
     if (c) { try { c.kill(); } catch {} }
     set({ state: 'off', url: '', error: '' });

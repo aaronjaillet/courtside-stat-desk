@@ -587,7 +587,7 @@ function sendFanLogo(res, side) {
   res.end(fs.readFileSync(l.file));
 }
 // The fan-only server: listens on this computer only (127.0.0.1); cloudflared connects to it and gives it a public address.
-const FAN_PORT = PORT + 1;
+let FAN_PORT = PORT + 1; // moves to a free port if something else already uses it
 const FAN_FILES = { '/': 'fans.html', '/fans': 'fans.html', '/fonts/fonts.css': 'fonts/fonts.css', '/icons/fans-192.png': 'icons/booth-192.png', '/icons/fans-180.png': 'icons/booth-180.png' };
 const fanServer = http.createServer((req, res) => {
   try {
@@ -603,7 +603,7 @@ const fanServer = http.createServer((req, res) => {
     res.end(fs.readFileSync(fp));
   } catch (e) { res.writeHead(500); res.end(); }
 });
-const fan = require('./fanlink')({ dataDir: DATA, port: FAN_PORT, log: m => console.log(new Date().toLocaleTimeString(), m) });
+const fan = require('./fanlink')({ dataDir: DATA, port: () => FAN_PORT, log: m => console.log(new Date().toLocaleTimeString(), m) });
 fan.onChange(() => broadcast('state', payload()));
 
 function addresses() {
@@ -861,7 +861,7 @@ const server = http.createServer(async (req, res) => {
         try { save(); } catch {}
         let started = false;
         const start = () => { if (started) return; started = true; const child = cp.spawn(process.execPath, ['server.js'], { cwd: dir, env: process.env, detached: true, stdio: 'ignore', windowsHide: true }); child.unref(); setTimeout(() => process.exit(0), 300); };
-        setTimeout(() => { for (const c of clients) { try { c.end(); } catch {} } clients.clear(); server.close(start); if (server.closeAllConnections) server.closeAllConnections(); setTimeout(start, 2000); }, 300);
+        setTimeout(() => { for (const c of clients) { try { c.end(); } catch {} } clients.clear(); server.close(start); if (server.closeAllConnections) server.closeAllConnections(); try { fanServer.close(); if (fanServer.closeAllConnections) fanServer.closeAllConnections(); } catch {} setTimeout(start, 2000); }, 300);
       });
       return;
     }
@@ -984,8 +984,16 @@ if (require.main === module) {
   ensureClockTimer();
   let listenTries = 0;
   server.on('error', e => { if (e.code === 'EADDRINUSE' && listenTries++ < 40) setTimeout(() => server.listen(PORT, '0.0.0.0'), 250); else { console.error(e.message); process.exit(1); } });
-  fanServer.on('error', e => console.error('Fan page server (port ' + FAN_PORT + '): ' + e.message));
-  fanServer.listen(FAN_PORT, '127.0.0.1', () => fan.resume());
+  // The fan page server. Right after an in-app update the old copy may still hold the port for a moment, so retry,
+  // and if the port stays busy (another program), use any free port: the tunnel follows FAN_PORT.
+  let fanTries = 0;
+  fanServer.on('error', e => {
+    if (e.code === 'EADDRINUSE' && fanTries++ < 40) return setTimeout(() => fanServer.listen(FAN_PORT, '127.0.0.1'), 250);
+    if (e.code === 'EADDRINUSE' && FAN_PORT !== 0) { console.error('Fan page server: port ' + FAN_PORT + ' is busy, using another one'); FAN_PORT = 0; fanTries = 0; return fanServer.listen(0, '127.0.0.1'); }
+    console.error('Fan page server: ' + e.message);
+  });
+  fanServer.on('listening', () => { FAN_PORT = fanServer.address().port; console.log('   Fan page server on 127.0.0.1:' + FAN_PORT); fan.resume(); });
+  fanServer.listen(FAN_PORT, '127.0.0.1');
   server.listen(PORT, '0.0.0.0', () => {
     writeOutputs();
     if (VERSION) console.log('\n  ' + APP + ' ' + VERSION + (updatedFrom ? ' (updated from ' + updatedFrom + ')' : ''));
