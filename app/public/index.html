@@ -231,6 +231,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
   <p class="mut" style="margin:8px 0 14px">Each device must be on the same Wi-Fi as the broadcast computer. Scan a code with the iPad camera, or type the address into Safari. To make it an app on the iPad: tap Safari's Share button, then <b>Add to Home Screen</b>.</p>
   <div class="share-grid" id="shareGrid"></div>
   <p class="mut sm" id="shareMore" style="margin-top:12px"></p>
+  <div class="share-card" id="fanCard" style="margin-top:16px;text-align:left"></div>
 </div></div>
 
 <div class="modal" id="setup"><div class="card">
@@ -297,7 +298,7 @@ function liveLeft() { if (!D) return 0; const c = D.clock; return c.running ? Ma
 // ---------- live connection
 function connect() {
   const es = new EventSource('/events');
-  es.addEventListener('state', e => { D = JSON.parse(e.data); clockRecv = Date.now(); online = true; $('#conn').classList.add('ok'); renderAll(); netStatus(); if (outbox.length) flushOutbox(); });
+  es.addEventListener('state', e => { D = JSON.parse(e.data); clockRecv = Date.now(); online = true; $('#conn').classList.add('ok'); renderAll(); netStatus(); if (outbox.length) flushOutbox(); if ($('#share').classList.contains('show')) renderFanCard(); });
   es.onerror = () => { online = false; $('#conn').classList.remove('ok'); netStatus(); };
 }
 
@@ -782,7 +783,27 @@ async function openShare() {
   $('#shareGrid').innerHTML = items.map(([t, d, u]) => `<div class="share-card"><h3>${t}</h3><div class="mut sm">${d}</div><div class="qr">${svg(u)}</div><code>${esc(u)}</code><button style="margin-top:10px" onclick="navigator.clipboard && navigator.clipboard.writeText('${u}').then(() => toast('Link copied'), () => toast('${u}'))">Copy link</button></div>`).join('');
   const others = ((D && D.addresses) || []).filter(a => !/localhost/.test(a) && a !== base);
   $('#shareMore').textContent = /localhost/.test(base) ? 'This computer is not on a network yet, so other devices can\'t connect. Join the gym Wi-Fi (or a hotspot) and open Share again.' : (others.length ? 'Other addresses for this computer: ' + others.join(' · ') : '');
+  renderFanCard();
   $('#share').classList.add('show');
+}
+// ---------- fan link: a public address for the fan page (Cloudflare quick tunnel, see fanlink.js)
+let fanQR = '';
+function renderFanCard() {
+  const f = (D && D.fanLink) || { state: 'off' }, el = $('#fanCard'); if (!el) return;
+  const lan = shareBase() + '/fans';
+  const msg = { off: 'Off', downloading: 'Getting ready (one-time download from Cloudflare)…', starting: 'Starting…', live: 'Live', error: 'Trouble: ' + (f.error || 'unknown') + ' · retrying' }[f.state] || f.state;
+  const qr = f.state === 'live' && f.url && window.qrcode ? (() => { if (fanQR.u !== f.url) { const q = qrcode(0, 'M'); q.addData(f.url); q.make(); fanQR = { u: f.url, svg: q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }) }; } return fanQR.svg; })() : '';
+  el.innerHTML = `<h3>🌐 Fan link <span class="mut sm" style="font-weight:400">· public, works anywhere</span></h3>
+    <div class="mut sm" style="margin:4px 0 10px">Fans and parents follow the score, box scores and play-by-play on their phones from anywhere, no Wi-Fi needed. They see nothing else: no booth notes, no editing. Needs internet on this computer. The link changes each time you turn it on.</div>
+    <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">
+      <button id="fanToggle">${f.on ? 'Turn off' : 'Turn on fan link'}</button>
+      <span class="sm" style="color:${f.state === 'live' ? 'var(--go,#36d17f)' : f.state === 'error' ? '#ff5a5f' : 'inherit'}">${esc(msg)}</span>
+    </div>
+    ${f.state === 'live' && f.url ? `<div style="text-align:center"><div class="qr">${qr}</div><code>${esc(f.url)}</code>
+      <button style="margin-top:10px" onclick="navigator.clipboard && navigator.clipboard.writeText('${esc(f.url)}').then(() => toast('Fan link copied'), () => toast('${esc(f.url)}'))">Copy fan link</button>
+      <a href="${esc(f.url)}" target="_blank" rel="noopener" style="margin-left:10px">Open</a></div>` : ''}
+    <div class="mut sm" style="margin-top:10px">Same page on this Wi-Fi only: <code style="display:inline">${esc(lan)}</code></div>`;
+  const b = $('#fanToggle'); if (b) b.onclick = async () => { b.disabled = true; const r = await apiTry('/api/fanlink', 'POST', { on: !f.on }); if (r && D) { D.fanLink = r; renderFanCard(); } else toast('Could not change the fan link'); };
 }
 $('#shareBtn').onclick = openShare;
 $('#shareClose').onclick = () => $('#share').classList.remove('show');

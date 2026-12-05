@@ -13,6 +13,10 @@ Both need [Node.js](https://nodejs.org) (LTS) installed once. Each zip has a *Re
 
 Courtside Stat Desk checks this repo each time it opens and installs a newer version on its own. Your games, rosters, logos, headshots and UNO settings are never touched; they live in **Desktop › Courtside Stat Desk** (versions before 1.17 used Documents; the new launcher moves that folder to the Desktop the first time it opens).
 
+## Fan link
+
+Share › **Turn on fan link** gives fans a public address for live scores, box scores and play-by-play on their phones, from anywhere. Fans see only that page. It uses Cloudflare's free quick tunnel (downloaded the first time, no account), and the address changes each time you turn it on.
+
 ## Access PIN
 
 Setup › Access PIN makes iPads and other computers enter a PIN once before they can change anything. The Courtside computer itself never needs it, and the graphics pages for OBS stay view-only without it. A Stream Deck on another computer needs the key that the Stream Deck page adds to each address. Courtside also refuses commands that other websites try to send it. The PIN is stored hashed in Desktop › Courtside Stat Desk › security.json; delete that file to remove a forgotten PIN.

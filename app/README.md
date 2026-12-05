@@ -71,6 +71,16 @@ The **booth screen** is read-only and updates live:
 - tap a player for their full line, a **prep note** that's saved for the crew, and **Request graphic**
 - **📺 Request** asks the stats desk for any graphic: a player lower third (tonight, shooting or defense), a leader (top scorer, rebounder, assists, threes, steals + blocks) for either team, the team comparison or a team line, any full-screen board, or your own text. Requests show on the stats screen (a badge in the top bar and the *Booth requests* card) until someone presses **Load** or the `/sd/request` Stream Deck button; the booth sees what's still waiting and can withdraw its own.
 
+## Fan link (live stats for fans, from anywhere)
+
+**📲 Share › Turn on fan link** gives you a public web address (https://….trycloudflare.com) with a QR code. Fans and parents open it on their phones, in the stands or at home, with no Wi-Fi password: the scoreboard and running clock, each team's box score, team stats, score by period and play-by-play, updating every few seconds.
+
+- Fans see only that page. No booth notes, player notes, booth requests, Setup, Stream Deck or UNO, and nothing can be changed from it.
+- The Courtside computer needs internet. The first time, Courtside downloads Cloudflare's free `cloudflared` program (no account needed).
+- **The address changes each time you turn the fan link on**, so share the new QR code or link each game. It stays on (and comes back when Courtside reopens) until you press **Turn off**.
+- On the same Wi-Fi, the same page is also at `http://<this-computer>:8788/fans`.
+- Fans' phones load the page through this computer's internet connection. The page is small and only re-sends when something changes, so it's light, but on a weak connection that also carries the stream, keep an eye on it.
+
 ## OBS
 
 Courtside's graphics are a transparent 1920×1080 web page at **http://localhost:8788/gfx**, in the same Vestavia style as StatWoman's. In OBS: **Sources › + › Browser**, paste the address, set Width **1920** and Height **1080**. It has:
@@ -126,7 +136,8 @@ engine.js            basketball rules + stats (replays the play log)
 update.js            self-updater (GitHub: aaronjaillet/courtside-stat-desk)
 public/index.html    stats entry          public/announcer.html  booth screen
 public/gfx.html      OBS graphics         public/deck.html       Stream Deck, OBS & UNO reference
-public/uno.html      UNO field mapping
+public/uno.html      UNO field mapping    public/fans.html       fan page (fan link)
+fanlink.js           fan link: fan-only server + Cloudflare quick tunnel
 assets/              logos/ and headshots/
 output/              CSV/JSON data files (created on first run)
 games/               current.json + archived games
