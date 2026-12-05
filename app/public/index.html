@@ -82,15 +82,22 @@ textarea{width:100%;-webkit-user-select:text;user-select:text}
 .acts button small{display:block;font:500 11px Inter;letter-spacing:0;color:var(--mute);margin-top:3px;text-transform:none}
 .acts .mk{background:#173d28;border-color:#2b6a48}.acts .ms{background:#3d1a1d;border-color:#6b2b31}
 .acts .neu{background:#1d2a48}
-.prompt{margin-top:8px;padding:8px 10px;border-radius:12px;border:1px solid var(--acc);background:#2a1a08;display:none}
+.prompt{margin-top:8px;padding:6px 10px;border-radius:12px;border:1px solid var(--acc);background:#2a1a08;display:none}
 .prompt.show{display:block}
+.actwrap{position:relative}
+/* after a shot, the follow-up bar sits over the action buttons (they come back on the next player tap or Done), so the court never moves */
+.prompt.over{position:absolute;top:0;left:0;right:0;min-height:100%;margin-top:0;z-index:3;box-shadow:0 6px 20px rgba(0,0,0,.45)}
 .prompt .pt{font:600 13px Oswald;letter-spacing:.1em;text-transform:uppercase;color:var(--acc2);margin:2px 0 6px;display:flex;justify-content:space-between;align-items:center}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:5px}
+.prompt .chip{padding:6px 10px}
+.prompt .p2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.prompt .p2>div+div{border-left:1px solid rgba(255,176,32,.35);padding-left:10px}
+.prompt .pt{margin:0 0 4px!important}
 .chip{padding:8px 11px;border-radius:999px;font-weight:600;border-left:5px solid var(--tc,var(--line))}
 .chip.on{background:var(--acc);color:#1b0d00}
-.court{position:relative;margin-top:8px}
-.court svg{display:block;width:100%;height:auto;border-radius:10px;background:#c98a4b;cursor:crosshair}
-.court .hint{position:absolute;left:8px;top:6px;font-size:11px;color:#3a1f05;font-weight:600;pointer-events:none}
+.court{position:relative;margin-top:8px;margin-bottom:2px}
+.court svg{display:block;width:auto;max-width:100%;height:min(210px,26vh);margin:0 auto;border-radius:10px;background:#c98a4b;cursor:crosshair}
+.court .hint{display:block;text-align:center;margin-top:3px;font-size:11px;color:var(--mute);pointer-events:none}
 .misc{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
 .misc button{font-size:12.5px;padding:8px 3px;line-height:1.15}
 .banner{margin:0 12px;padding:10px 14px;border-radius:12px;background:#2a1a08;border:1px solid var(--acc);color:var(--acc2);font-weight:600;display:none}
@@ -206,7 +213,9 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
         <div class="row" style="gap:4px"><button data-adj="-0.1">−.1</button><button data-adj="0.1">+.1</button></div>
       </div>
     </div>
+    <div class="court" id="court"></div>
     <div class="selbar" id="selbar"></div>
+    <div class="actwrap">
     <div class="acts" id="acts">
       <button class="mk" data-a="2m">2 ✓<small>made 2</small></button>
       <button class="mk" data-a="3m">3 ✓<small>made 3</small></button>
@@ -222,8 +231,8 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
       <button class="neu" data-a="foul">FOUL<small>foul</small></button>
     </div>
     <div class="prompt" id="prompt"></div>
+    </div>
     <div class="misc" id="misc"></div>
-    <div class="court" id="court"></div>
   </div>
   <div class="card tm" id="team-home"></div>
 </div>
@@ -411,6 +420,7 @@ $('#clk').onclick = () => {
 // ---------- actions
 function pick(side, p) {
   if (armed) { armed = null; }
+  if (prompt && (prompt.kind === 'ast' || prompt.kind === 'reb' || prompt.kind === 'blkshot')) { prompt = null; renderPrompt(); }
   sel = sel && sel.side === side && sel.p === p ? null : { side, p };
   renderTeams(); renderSel();
 }
@@ -476,6 +486,7 @@ function renderPrompt() {
   box.innerHTML = '';
   if (!prompt || !D) { box.classList.remove('show'); return; }
   box.classList.add('show');
+  box.classList.toggle('over', prompt.kind === 'ast' || prompt.kind === 'reb' || prompt.kind === 'blkshot');
   const close = el('button', { class: 'chip', onclick: () => { prompt = null; renderPrompt(); } }, 'Done ✓');
   const head = t => el('div', { class: 'pt' }, el('span', {}, t), close);
   const P = prompt, o = other(P.side);
@@ -487,13 +498,16 @@ function renderPrompt() {
     return;
   }
   if (P.kind === 'ast') {
-    box.append(head(`Assisted by? (${nm(P.side, P.p)} scored)`));
-    box.append(chipsFor(P.side, oc(P.side).filter(x => x !== P.p), id => { patch(P.cid, { ast: id }); P.ast = id; prompt = null; renderPrompt(); toast(`Assist ${nm(P.side, id)}`); }, P.ast));
-    box.append(el('div', { class: 'chips' },
+    box.append(head(`${nm(P.side, P.p)} scored`));
+    const L = el('div'), R = el('div');
+    box.append(el('div', { class: 'p2' }, L, R));
+    L.append(el('div', { class: 'pt' }, 'Assisted by?'));
+    L.append(chipsFor(P.side, oc(P.side).filter(x => x !== P.p), id => { patch(P.cid, { ast: id }); P.ast = id; prompt = null; renderPrompt(); toast(`Assist ${nm(P.side, id)}`); }, P.ast));
+    L.append(el('div', { class: 'chips' },
       el('button', { class: 'chip' + (P.flags.paint ? ' on' : ''), onclick: () => { P.flags.paint = !P.flags.paint; patch(P.cid, { paint: P.flags.paint }); renderPrompt(); } }, 'In the paint'),
       el('button', { class: 'chip' + (P.flags.fb ? ' on' : ''), onclick: () => { P.flags.fb = !P.flags.fb; patch(P.cid, { fb: P.flags.fb }); renderPrompt(); } }, 'Fast break')));
-    box.append(el('div', { class: 'pt', style: 'margin-top:2px' }, 'And-1? Fouled by:'));
-    box.append(chipsFor(o, oc(o), id => { const sh = P.p, sd = P.side; prompt = null; renderPrompt(); QS = null; andOne(sd, sh, id); }));
+    R.append(el('div', { class: 'pt' }, 'And-1? Fouled by:'));
+    R.append(chipsFor(o, oc(o), id => { const sh = P.p, sd = P.side; prompt = null; renderPrompt(); QS = null; andOne(sd, sh, id); }));
   } else if (P.kind === 'reb' || P.kind === 'blkshot') {
     if (P.kind === 'blkshot') {
       box.append(head(`Whose shot did ${nm(other(P.side), P.blk)} block?`));
@@ -571,7 +585,9 @@ function renderQuick() {
     box.append(el('div', { class: 'cols' },
       col_('m', '✓ Made', 'tap the shooter', id => {
         const play = { type: 'shot', side, p: id, v: pts, made: true }; if (Q.loc) { play.loc = { x: Q.loc.x, y: Q.loc.y }; if (Q.loc.paint) play.paint = true; }
-        Object.assign(Q, { step: 'made', shooter: id, cid: post(play), paint: !!play.paint, fb: false, ast: '' }); renderQuick();
+        // close right away; assist / paint / fast break / and-1 go to the follow-up bar, so the next tap just keeps going
+        const cid = post(play); qsClose();
+        prompt = { kind: 'ast', cid, side, p: id, flags: { paint: !!play.paint, fb: false } }; renderPrompt();
       }),
       col_('x', '✗ Missed', 'tap the shooter', id => {
         const play = { type: 'shot', side, p: id, v: pts, made: false }; if (Q.loc) { play.loc = { x: Q.loc.x, y: Q.loc.y }; if (Q.loc.paint) play.paint = true; }
