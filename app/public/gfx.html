@@ -197,6 +197,16 @@ const lastOf = (s, id) => { const r = (T(s).roster || []).find(x => String(x.id 
 const logoBox = (s, cls) => `<div class="${cls}">${D.logos[s] ? `<img src="${D.logos[s]}" alt="">` : `<span>${ab(s)}</span>`}</div>`;
 
 // ---------- scorebug
+// Redraw only when something on the graphic changed, and keep the logo images that are already on screen,
+// so a booth note, a sub or a fan-link change never makes the scorebug flicker in OBS.
+function setHTML(el, html) {
+  if (el._html === html) return false;
+  const keep = {};
+  for (const img of el.querySelectorAll('img')) (keep[img.getAttribute('src')] = keep[img.getAttribute('src')] || []).push(img);
+  el.innerHTML = html; el._html = html;
+  for (const img of el.querySelectorAll('img')) { const old = (keep[img.getAttribute('src')] || []).shift(); if (old) img.replaceWith(old); }
+  return true;
+}
 function renderBug() {
   if (!ONLY.includes('scorebug')) return;
   const sb = D.scorebug, st = D.state, nTO = D.game.config.toTotal || 5;
@@ -208,23 +218,25 @@ function renderBug() {
   const runSide = st.run && st.run.pts >= 6 ? st.run.side : null;
   const info = sb.info || (Q.get('runs') !== '0' ? sb.run : '');
   const tabStyle = !sb.info && runSide ? `background:${col(runSide)};color:#fff` : 'background:var(--pill);color:var(--ink)';
-  $('#bug').innerHTML = `<div class="band">
+  setHTML($('#bug'), `<div class="band">
       <div class="fade a" style="${fadeTo(col('away'), 90)}"></div><div class="fade h" style="${fadeTo(col('home'), 270)}"></div>
       <div class="cols">${logoBox('away', 'lg')}${nm('away')}${ps('away')}<span class="sc" id="sc-away">${st.score.away}</span>
-        <div class="mid">${fouls('away')}<div class="pill pillbox"><span class="arr">${st.arrow === 'away' && !st.final ? '◀' : ''}</span><span class="q">${q}</span>${st.final ? '' : `<span class="clk" id="clk">${fmtC(liveLeft())}</span>`}<span class="arr">${st.arrow === 'home' && !st.final ? '▶' : ''}</span></div>${fouls('home')}</div>
+        <div class="mid">${fouls('away')}<div class="pill pillbox"><span class="arr">${st.arrow === 'away' && !st.final ? '◀' : ''}</span><span class="q">${q}</span>${st.final ? '' : '<span class="clk" id="clk"></span>'}<span class="arr">${st.arrow === 'home' && !st.final ? '▶' : ''}</span></div>${fouls('home')}</div>
         <span class="sc" id="sc-home">${st.score.home}</span>${ps('home')}${nm('home')}${logoBox('home', 'lg')}</div>
     </div>
     <div class="under"><div style="width:112px"></div><div style="flex:1"></div><div style="width:22px"></div>${tos('away')}
       <div class="tabw"><div class="tab ${info ? '' : 'off'}" style="${tabStyle}">${esc(info || '')}</div></div>
-      ${tos('home')}<div style="width:22px"></div><div style="flex:1"></div><div style="width:112px"></div></div>`;
+      ${tos('home')}<div style="width:22px"></div><div style="flex:1"></div><div style="width:112px"></div></div>`);
   $('#bug').classList.remove('hide');
   const row = s => `<div class="row" style="background:linear-gradient(90deg,${col(s)} 0%,${col(s)} 28%,${rgba(col(s), 0)} 78%)">${logoBox(s, 'lg')}<div class="who"><b>${shortName(s)}</b>${tos(s)}</div>${fouls(s)}${ps(s)}<span class="sc">${st.score[s]}</span></div>`;
-  $('#stack').innerHTML = `<div class="box">${row('away')}${row('home')}<div class="foot"><div class="pill pillbox"><span class="arr">${st.arrow === 'away' && !st.final ? '◀' : ''}</span><span class="q">${q}</span>${st.final ? '' : `<span class="clk" id="sclk">${fmtC(liveLeft())}</span>`}<span class="arr">${st.arrow === 'home' && !st.final ? '▶' : ''}</span></div></div></div>${info ? `<div class="tab" style="${tabStyle}">${esc(info)}</div>` : ''}`;
+  setHTML($('#stack'), `<div class="box">${row('away')}${row('home')}<div class="foot"><div class="pill pillbox"><span class="arr">${st.arrow === 'away' && !st.final ? '◀' : ''}</span><span class="q">${q}</span>${st.final ? '' : '<span class="clk" id="sclk"></span>'}<span class="arr">${st.arrow === 'home' && !st.final ? '▶' : ''}</span></div></div></div>${info ? `<div class="tab" style="${tabStyle}">${esc(info)}</div>` : ''}`);
+  tickClock();
   const now = st.score.home + '-' + st.score.away;
   if (lastScore && lastScore !== now) { const [h, a] = lastScore.split('-').map(Number); if (st.score.home !== h) $('#sc-home').classList.add('flash'); if (st.score.away !== a) $('#sc-away').classList.add('flash'); }
   lastScore = now;
 }
-setInterval(() => { if (!D || D.state.final) return; const t = fmtC(liveLeft()); if ($('#clk')) $('#clk').textContent = t; if ($('#sclk')) $('#sclk').textContent = t; }, 100);
+function tickClock() { if (!D || D.state.final) return; const t = fmtC(liveLeft()); for (const id of ['#clk', '#sclk']) { const e = $(id); if (e && e.textContent !== t) e.textContent = t; } }
+setInterval(tickClock, 100);
 
 // ---------- lower third
 function renderL3() {
