@@ -121,6 +121,28 @@ tr.tot td{font-weight:700;border-top:2px solid var(--line)}
 .modal.show{display:flex}
 .modal .card{width:min(1000px,100%)}
 table.past{width:100%;border-collapse:collapse}table.past td,table.past th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;font-size:14px;color:var(--ink)}table.past th{font-size:12px;color:var(--mute)}
+#qs{align-items:center}
+.qs{width:min(820px,100%);padding:16px}
+.qs .qh{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.qs .qh h2{margin:0;font:600 24px Oswald;text-transform:uppercase;margin-right:auto}
+.qs .qh .tg{display:flex;gap:6px}
+.qs .qh .tg button{font:600 16px Oswald;text-transform:uppercase;padding:9px 14px;border-left:6px solid var(--tc)}
+.qs .qh .tg button.on{background:var(--tc);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.qs .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.qs .col h3{margin:0 0 6px;font:700 18px Oswald;text-transform:uppercase;text-align:center;padding:6px;border-radius:8px}
+.qs .col.m h3{background:#1f7a46;color:#fff}.qs .col.x h3{background:#9b2c2c;color:#fff}.qs .col.f h3{background:#8a6512;color:#fff}
+.qs .col .sub{display:block;font:500 11px Inter;text-transform:none;opacity:.85}
+.qs .pl{display:block;width:100%;margin-bottom:6px;padding:12px 10px;font:600 18px Inter;text-align:left;border-left:6px solid var(--tc,var(--line))}
+.qs .pl b{display:inline-block;min-width:44px;font-family:Oswald}
+.qs .big{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px 0 12px}
+.qs .big button{padding:26px 10px;font:700 28px Oswald;text-transform:uppercase;border-radius:14px}
+.qs .big .m{background:#1f7a46;color:#fff;border-color:#1f7a46}.qs .big .x{background:#9b2c2c;color:#fff;border-color:#9b2c2c}
+.qs .lbl{font:600 13px Oswald;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:10px 0 6px}
+.qs .row2{display:flex;flex-wrap:wrap;gap:8px}
+.qs .row2 button{padding:12px 14px;font:600 16px Inter;border-left:6px solid var(--tc,var(--line))}
+.qs .row2 button.on{background:var(--acc);color:#1b0d00}
+.qs .and1 button{border-left-color:#ffb020}
+.qs .done{width:100%;margin-top:14px;padding:14px;font:700 18px Oswald;text-transform:uppercase}
 .adjgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .adjteam{background:#0d1220;border:1px solid var(--line);border-radius:14px;padding:12px}
 .adjteam h3{margin:0 0 10px;color:var(--ink);letter-spacing:.02em;font:600 20px Oswald;text-transform:uppercase;display:flex;align-items:center;gap:8px}
@@ -239,6 +261,8 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
   </div>
 </div>
 
+<div class="modal" id="qs"><div class="card qs" id="qsCard"></div></div>
+
 <div class="modal" id="adjust"><div class="card" style="width:min(720px,100%)">
   <div class="row" style="justify-content:space-between"><h2 style="margin:0">Adjust</h2><button id="adjClose">Close</button></div>
   <p class="mut sm" style="margin:8px 0 14px">Match the gym scoreboard. Each tap is saved as a correction in <b>Plays</b>, so you can undo it or fix it like any other play. Team fouls change for the current quarter (or half).</p>
@@ -321,7 +345,7 @@ function liveLeft() { if (!D) return 0; const c = D.clock; return c.running ? Ma
 // ---------- live connection
 function connect() {
   const es = new EventSource('/events');
-  es.addEventListener('state', e => { D = JSON.parse(e.data); clockRecv = Date.now(); online = true; $('#conn').classList.add('ok'); renderAll(); netStatus(); if (outbox.length) flushOutbox(); if ($('#share').classList.contains('show')) renderFanCard(); });
+  es.addEventListener('state', e => { D = JSON.parse(e.data); clockRecv = Date.now(); online = true; $('#conn').classList.add('ok'); renderAll(); netStatus(); if (outbox.length) flushOutbox(); if ($('#share').classList.contains('show')) renderFanCard(); if (qsOpen() && QS && QS.step !== 'ft') renderQuick(); });
   es.onerror = () => { online = false; $('#conn').classList.remove('ok'); netStatus(); };
 }
 
@@ -468,6 +492,8 @@ function renderPrompt() {
     box.append(el('div', { class: 'chips' },
       el('button', { class: 'chip' + (P.flags.paint ? ' on' : ''), onclick: () => { P.flags.paint = !P.flags.paint; patch(P.cid, { paint: P.flags.paint }); renderPrompt(); } }, 'In the paint'),
       el('button', { class: 'chip' + (P.flags.fb ? ' on' : ''), onclick: () => { P.flags.fb = !P.flags.fb; patch(P.cid, { fb: P.flags.fb }); renderPrompt(); } }, 'Fast break')));
+    box.append(el('div', { class: 'pt', style: 'margin-top:2px' }, 'And-1? Fouled by:'));
+    box.append(chipsFor(o, oc(o), id => { const sh = P.p, sd = P.side; prompt = null; renderPrompt(); QS = null; andOne(sd, sh, id); }));
   } else if (P.kind === 'reb' || P.kind === 'blkshot') {
     if (P.kind === 'blkshot') {
       box.append(head(`Whose shot did ${nm(other(P.side), P.blk)} block?`));
@@ -506,7 +532,103 @@ function renderPrompt() {
   }
 }
 
-// ---------- court (optional shot location)
+// ---------- quick shot entry: tap the court, then one tap for made/missed/fouled + shooter
+// Steps: 'shot' -> (made) 'made' [assist, paint/fast break, and-1] | (missed) 'missed' [rebound, block] | (fouled) 'fouler'
+//        and-1 / fouled -> 'ft' (one big ✓ / ✗ per free throw) -> missed last FT -> rebound
+let QS = null;
+const qsOpen = () => $('#qs').classList.contains('show');
+function qsClose() { QS = null; $('#qs').classList.remove('show'); }
+function openQuick(loc) {
+  const side = (sel && sel.side) || (D.state.poss && !D.state.final ? D.state.poss : null) || (QS && QS.side) || 'home';
+  QS = { step: 'shot', loc, side };
+  if (sel && sel.p) { sel = null; renderTeams(); renderSel(); }
+  prompt = null; renderPrompt();
+  $('#qs').classList.add('show'); renderQuick();
+}
+function openFT(side, shooter, n, fromStep) { // also used by the and-1 button in the follow-up bar
+  QS = Object.assign(QS || {}, { step: 'ft', side, shooter, n, k: 1, from: fromStep || '' });
+  $('#qs').classList.add('show'); renderQuick();
+}
+function andOne(side, shooter, fouler) {
+  post({ type: 'foul', side: other(side), p: fouler, kind: 's', on: shooter });
+  toast(`And-1: foul on ${nm(other(side), fouler)}`);
+  openFT(side, shooter, 1, 'and1');
+}
+function qsBtn(side, id, label, onclick, on) { return el('button', { class: 'pl' + (on ? ' on' : ''), style: `--tc:${col(side)}`, onclick }, el('b', {}, '#' + dn(id)), ' ' + label); }
+function renderQuick() {
+  const box = $('#qsCard'); if (!QS || !D) { qsClose(); return; }
+  box.innerHTML = '';
+  const Q = QS, side = Q.side, o = other(side);
+  const close = el('button', { onclick: qsClose }, '✕');
+  const done = (t = 'Done') => el('button', { class: 'done on', onclick: qsClose }, t);
+  const pts = Q.loc ? Q.loc.v : 2;
+  if (Q.step === 'shot') {
+    const tg = el('div', { class: 'tg' }, ['away', 'home'].map(s => el('button', { class: s === side ? 'on' : '', style: `--tc:${col(s)}`, onclick: () => { Q.side = s; renderQuick(); } }, ab(s))));
+    box.append(el('div', { class: 'qh' }, el('h2', {}, `${pts === 3 ? '3-pointer' : '2-pointer'}${Q.loc && Q.loc.paint ? ' · paint' : ''}`), tg, close));
+    const ids = oc(side);
+    if (!ids.length) { box.append(el('p', { class: 'mut' }, `No ${ab(side)} players on the floor. Tap five bench players first.`)); return; }
+    const col_ = (cls, title, sub, fn) => el('div', { class: 'col ' + cls }, el('h3', {}, title, el('span', { class: 'sub' }, sub)), ids.map(id => qsBtn(side, id, last(side, id) || nm(side, id), () => fn(id))));
+    box.append(el('div', { class: 'cols' },
+      col_('m', '✓ Made', 'tap the shooter', id => {
+        const play = { type: 'shot', side, p: id, v: pts, made: true }; if (Q.loc) { play.loc = { x: Q.loc.x, y: Q.loc.y }; if (Q.loc.paint) play.paint = true; }
+        Object.assign(Q, { step: 'made', shooter: id, cid: post(play), paint: !!play.paint, fb: false, ast: '' }); renderQuick();
+      }),
+      col_('x', '✗ Missed', 'tap the shooter', id => {
+        const play = { type: 'shot', side, p: id, v: pts, made: false }; if (Q.loc) { play.loc = { x: Q.loc.x, y: Q.loc.y }; if (Q.loc.paint) play.paint = true; }
+        Object.assign(Q, { step: 'missed', shooter: id, cid: post(play), blk: '', ft: false }); renderQuick();
+      }),
+      col_('f', 'Fouled', `no shot · ${pts} free throws`, id => { Object.assign(Q, { step: 'fouler', shooter: id }); renderQuick(); })));
+    return;
+  }
+  if (Q.step === 'made') {
+    box.append(el('div', { class: 'qh' }, el('h2', {}, `✓ ${nm(side, Q.shooter)} · ${pts} pts`), close));
+    box.append(el('div', { class: 'lbl' }, 'Assisted by?'));
+    box.append(el('div', { class: 'row2' }, oc(side).filter(x => x !== Q.shooter).map(id => el('button', { class: Q.ast === id ? 'on' : '', style: `--tc:${col(side)}`, onclick: () => { Q.ast = Q.ast === id ? '' : id; patch(Q.cid, { ast: Q.ast }); renderQuick(); } }, nm(side, id)))));
+    box.append(el('div', { class: 'row2', style: 'margin-top:8px' },
+      el('button', { class: Q.paint ? 'on' : '', onclick: () => { Q.paint = !Q.paint; patch(Q.cid, { paint: Q.paint }); renderQuick(); } }, 'In the paint'),
+      el('button', { class: Q.fb ? 'on' : '', onclick: () => { Q.fb = !Q.fb; patch(Q.cid, { fb: Q.fb }); renderQuick(); } }, 'Fast break')));
+    box.append(el('div', { class: 'lbl' }, 'And-1? Fouled by:'));
+    box.append(el('div', { class: 'row2 and1' }, oc(o).map(id => el('button', { style: `--tc:${col(o)}`, onclick: () => andOne(side, Q.shooter, id) }, nm(o, id)))));
+    box.append(done());
+    return;
+  }
+  if (Q.step === 'missed') {
+    box.append(el('div', { class: 'qh' }, el('h2', {}, `✗ ${nm(side, Q.shooter)} missed${Q.ft ? ' the free throw' : ''} · rebound?`), close));
+    const reb = (s, id) => { post({ type: 'reb', side: s, p: id }); toast(`${nm(s, id)} rebound`); qsClose(); };
+    for (const s of [o, side]) {
+      box.append(el('div', { class: 'lbl' }, `${ab(s)} ${s === o ? 'defensive' : 'offensive'}`));
+      box.append(el('div', { class: 'row2' }, oc(s).map(id => el('button', { style: `--tc:${col(s)}`, onclick: () => reb(s, id) }, nm(s, id))), el('button', { style: `--tc:${col(s)}`, onclick: () => reb(s, '') }, `${ab(s)} team`)));
+    }
+    if (!Q.ft) {
+      box.append(el('div', { class: 'lbl' }, 'Blocked by?'));
+      box.append(el('div', { class: 'row2' }, oc(o).map(id => el('button', { class: Q.blk === id ? 'on' : '', style: `--tc:${col(o)}`, onclick: () => { Q.blk = Q.blk === id ? '' : id; patch(Q.cid, { blk: Q.blk }); renderQuick(); } }, nm(o, id)))));
+    }
+    box.append(done('No rebound yet · close'));
+    return;
+  }
+  if (Q.step === 'fouler') {
+    box.append(el('div', { class: 'qh' }, el('h2', {}, `${nm(side, Q.shooter)} fouled on a ${pts} · by?`), close));
+    box.append(el('div', { class: 'row2 and1' }, oc(o).map(id => el('button', { style: `--tc:${col(o)}`, onclick: () => { post({ type: 'foul', side: o, p: id, kind: 's', on: Q.shooter }); toast(`Shooting foul on ${nm(o, id)}`); openFT(side, Q.shooter, pts, 'fouled'); } }, nm(o, id)))));
+    box.append(el('div', { class: 'lbl' }, 'Free throws'));
+    box.append(el('div', { class: 'row2' }, [1, 2, 3].map(n => el('button', { class: n === pts ? 'on' : '', onclick: () => { if (Q.loc) Q.loc.v = n; else Q.loc = { v: n }; renderQuick(); } }, `${n} shot${n > 1 ? 's' : ''}`))));
+    return;
+  }
+  if (Q.step === 'ft') {
+    box.append(el('div', { class: 'qh' }, el('h2', {}, `${nm(side, Q.shooter)} · free throw ${Q.k} of ${Q.n}`), close));
+    const ft = made => {
+      post({ type: 'ft', side, p: Q.shooter, made });
+      if (Q.k < Q.n) { Q.k++; renderQuick(); return; }
+      if (made) { toast(`${nm(side, Q.shooter)} free throws done`); qsClose(); }
+      else Object.assign(Q, { step: 'missed', ft: true }), renderQuick();
+    };
+    box.append(el('div', { class: 'big' }, el('button', { class: 'm', onclick: () => ft(true) }, '✓ Made'), el('button', { class: 'x', onclick: () => ft(false) }, '✗ Missed')));
+    box.append(el('div', { class: 'mut sm' }, Q.from === 'and1' ? 'The basket counts. This is the and-1 free throw.' : 'Shooting foul: no shot attempt is charged.'));
+    return;
+  }
+}
+$('#qs').addEventListener('click', e => { if (e.target.id === 'qs') qsClose(); });
+
+// ---------- court (shot location: tap it to open quick shot entry)
 const COURT_W = 500, COURT_H = 470; // feet x10: 50 ft wide, 47 ft deep half court; basket at (250, 52)
 const ARC = () => (D && D.arcs && D.arcs[D.game.config.arc === 'college' ? 'college' : 'hs']) || { r: 197.5, c: 197, y: 141 };
 function shotValue(x, y) { const A = ARC(), dx = x - 250, dy = y - 52; if (y <= A.y && Math.abs(dx) >= A.c) return 3; return Math.hypot(dx, dy) >= A.r ? 3 : 2; } // NFHS 19'9" or NCAA 22'1.75"
@@ -519,12 +641,12 @@ function drawCourt() {
     <circle cx="250" cy="52" r="8" fill="none" stroke="#ff5a1f" stroke-width="3"/><line x1="220" y1="40" x2="280" y2="40" stroke="#fff" stroke-width="4"/>
     <path d="M190 468 A60 60 0 0 1 310 468" fill="none" stroke="#fff" stroke-width="3"/>`;
   const dot = pendingLoc ? `<circle cx="${pendingLoc.x}" cy="${pendingLoc.y}" r="12" fill="#ffd400" stroke="#000" stroke-width="3"/><text x="${pendingLoc.x + 16}" y="${pendingLoc.y + 6}" font-size="22" font-weight="800" fill="#000">${pendingLoc.v}</text>` : '';
-  $('#court').innerHTML = `<svg viewBox="0 0 500 330" id="courtSvg">${lines}${dot}</svg><div class="hint">${pendingLoc ? `Spot set (${pendingLoc.v}pt${pendingLoc.paint ? ', paint' : ''}): now tap 2/3 ✓ or ✗ · tap again to move` : 'Optional: tap where the shot was taken, then the shot button'}</div>`;
+  $('#court').innerHTML = `<svg viewBox="0 0 500 330" id="courtSvg">${lines}${dot}</svg><div class="hint">${pendingLoc ? `Spot set (${pendingLoc.v}pt${pendingLoc.paint ? ', paint' : ''}): now tap 2/3 ✓ or ✗ · tap again to move` : 'Tap where the shot was taken: then made / missed / fouled and the shooter'}</div>`;
   $('#courtSvg').onclick = e => {
     const r = e.currentTarget.getBoundingClientRect();
     const x = Math.round((e.clientX - r.left) / r.width * 500), y = Math.round((e.clientY - r.top) / r.height * 330);
-    pendingLoc = pendingLoc && Math.hypot(pendingLoc.x - x, pendingLoc.y - y) < 16 ? null : { x, y, v: shotValue(x, y), paint: inPaint(x, y) };
-    drawCourt(); renderSel();
+    pendingLoc = null;
+    openQuick({ x, y, v: shotValue(x, y), paint: inPaint(x, y) });
   };
 }
 
@@ -894,7 +1016,7 @@ document.addEventListener('keydown', e => {
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('#undoBtn').click(); return; }
   if (e.key === ' ') { e.preventDefault(); $('#goBtn').click(); }
-  if (e.key === 'Escape') { sel = null; armed = null; prompt = null; pendingLoc = null; editId = null; renderAll(); drawCourt(); }
+  if (e.key === 'Escape') { if (qsOpen()) { qsClose(); return; } sel = null; armed = null; prompt = null; pendingLoc = null; editId = null; renderAll(); drawCourt(); }
 });
 drawCourt();
 connect();

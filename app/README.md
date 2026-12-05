@@ -47,7 +47,12 @@ The screen has three columns: the away team on the left, the home team on the ri
    - after a foul: the kind of foul (personal, shooting, offensive, technical, intentional, flagrant) and *Fouled who?*. Tapping the fouled player selects them, so their free throws are one tap each.
 6. **Subs:** tap a bench player, then the player coming out.
 7. **Team stats:** tap the team's name bar, then REB (team rebound) or TO (team turnover). Each team also has **Timeout** and **Bench technical** buttons.
-8. **Shot chart (optional):** tap the court where the shot was taken, then the shot button. The court tells you whether it was a 2 or a 3, and paint shots are marked automatically.
+8. **Quick shot entry (fastest):** tap the court where the shot was taken. A window opens with three columns of the five players on the floor: **✓ Made**, **✗ Missed** and **Fouled** (no shot, free throws). One tap picks the result and the shooter. The court decides 2 or 3 and marks paint shots. It opens on the team with the ball; tap the other team's name to switch.
+   - After a make: *Assisted by?*, *In the paint* / *Fast break*, and **And-1? Fouled by:**. Tap the defender and a big ✓ / ✗ for the free throw follows.
+   - After a miss: *Rebound?* (both teams and team rebounds) and *Blocked by?*.
+   - *Fouled*: tap the defender, then one ✓ / ✗ per free throw (2, or 3 behind the arc). No shot attempt is charged. A missed last free throw asks for the rebound.
+   - A made basket and its and-1 free throw takes 5 taps: spot, shooter, fouler, FT ✓, Done.
+   - The player-first buttons still work, and their *Assisted by?* bar has the same **And-1** row.
 9. **Media timeout** stops the clock and shows MEDIA TIMEOUT on the scorebug info tab without charging either team.
 10. **End period** (tap twice) moves to the next quarter, resets team fouls, resets the clock and gives the ball to the arrow team. It goes to overtime when the game is tied and shows FINAL when it isn't.
 11. **Match the gym scoreboard:** **± Adjust** (top bar) has − / + for each team's score, team fouls (this quarter or half) and timeouts left, plus the possession arrow. To flip just the arrow, tap *Arrow → …* under the period twice. Each correction is saved as a play, so it shows in *Plays* and Undo works on it. The fan page shows score corrections but not the others.
