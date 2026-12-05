@@ -126,7 +126,7 @@ Courtside's OBS lower third animates in by itself when you press a lower-third b
 
 ## After the game
 
-**Setup › Box score** (text) or **Box score CSV** (both teams, every player, and team totals) for MaxPreps or the coach. **Save game file** keeps the whole play log, and **Start new game** archives the current game in `games/`.
+**Setup › 🖨 Print box score** opens a one-page box score for coaches (logos, score by period, both teams' player lines with totals and shooting percentages, team stats). Print it, or choose *Save as PDF* as the printer to email or text it. It works mid-game too, for a halftime sheet. **Setup › Box score** (text) or **Box score CSV** (both teams, every player, and team totals) for MaxPreps or the coach. **Save game file** keeps the whole play log, and **Start new game** archives the current game in `games/`.
 
 ## Files
 

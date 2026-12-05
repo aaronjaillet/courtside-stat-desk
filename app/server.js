@@ -510,6 +510,27 @@ function fanData() {
   fanCache = { body, etag: '"' + crypto.createHash('sha1').update(body).digest('base64').slice(0, 20) + '"' };
   return fanCache;
 }
+// printable box score for coaches (/print)
+function printData() {
+  const T = game.teams, s = R.state, np = game.config.periods || 4, n = Math.max(np, s.per);
+  const team = side => {
+    const t = R.team[side];
+    return {
+      name: T[side].name, abbr: T[side].abbr, color: T[side].color || '#333', logo: logoFor(side).url, score: s.score[side],
+      per: Array.from({ length: n }, (_, k) => t.per[k] ?? 0),
+      players: playerRows(side).filter(r => !(r.min === '0:00' && !r.pts && !r.fga && !r.fta && !r.reb && !r.pf && !r.ast && !r.to && !r.starter)),
+      tot: { fg: `${t.fgm}-${t.fga}`, p3: `${t.p3m}-${t.p3a}`, ft: `${t.ftm}-${t.fta}`, fgp: pctTxt(t.fgm, t.fga), p3p: pctTxt(t.p3m, t.p3a), ftp: pctTxt(t.ftm, t.fta),
+        oreb: t.oreb, dreb: t.dreb, reb: t.reb, treb: t.treb, ast: t.ast, stl: t.stl, blk: t.blk, to: t.to, pf: t.pf, pts: t.pts },
+    };
+  };
+  return {
+    away: team('away'), home: team('home'), final: !!s.final, status: s.final ? 'Final' : `${s.perText} · ${E.fmtClock(clockLeft())}`,
+    perNames: Array.from({ length: n }, (_, k) => k < np ? String(k + 1) : (k === np ? 'OT' : 'OT' + (k - np + 1))),
+    date: game.created || '', printed: new Date().toISOString(),
+    teamRows: TEAM_ROWS.map(([label, f]) => [label, f(R.team.away), f(R.team.home)]),
+    leadChanges: R.summary.leadChanges, ties: R.summary.ties,
+  };
+}
 function sendFanData(req, res) {
   const f = fanData();
   const h = { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', ETag: f.etag, 'X-Now': String(Date.now()), 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'X-Now, ETag' };
@@ -745,6 +766,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (p === '/api/state') return send(res, 200, payload());
+    if (p === '/api/print') return send(res, 200, printData());
     if (p === '/fans.json') return sendFanData(req, res);
     if (p.startsWith('/logo/')) return sendFanLogo(res, p.slice(6));
     if (p === '/api/fanlink' && req.method === 'GET') return send(res, 200, fan.status);
@@ -879,7 +901,7 @@ const server = http.createServer(async (req, res) => {
       if (fp.startsWith(ASSETS) && fs.existsSync(fp) && fs.statSync(fp).isFile()) return send(res, 200, fs.readFileSync(fp), MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream');
       return send(res, 404, 'not found', 'text/plain');
     }
-    const PAGES = { '/': '/index.html', '/uno': '/uno.html', '/deck': '/deck.html', '/announcer': '/announcer.html', '/booth': '/announcer.html', '/gfx': '/gfx.html', '/fans': '/fans.html' };
+    const PAGES = { '/': '/index.html', '/uno': '/uno.html', '/deck': '/deck.html', '/announcer': '/announcer.html', '/booth': '/announcer.html', '/gfx': '/gfx.html', '/fans': '/fans.html', '/print': '/print.html' };
     const file = PAGES[p] || p;
     const fp = path.join(ROOT, 'public', path.normalize(file).replace(/^(\.\.[/\\])+/, ''));
     if (fp.startsWith(path.join(ROOT, 'public')) && fs.existsSync(fp) && fs.statSync(fp).isFile()) return send(res, 200, fs.readFileSync(fp), MIME[path.extname(fp)] || 'application/octet-stream');
