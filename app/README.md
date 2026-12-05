@@ -77,6 +77,16 @@ The **booth screen** is read-only and updates live:
 - tap a player for their full line, a **prep note** that's saved for the crew, and **Request graphic**
 - **📺 Request** asks the stats desk for any graphic: a player lower third (tonight, shooting or defense), a leader (top scorer, rebounder, assists, threes, steals + blocks) for either team, the team comparison or a team line, any full-screen board, or your own text. Requests show on the stats screen (a badge in the top bar and the *Booth requests* card) until someone presses **Load** or the `/sd/request` Stream Deck button; the booth sees what's still waiting and can withdraw its own.
 
+## Shared games folder (every computer sees every game)
+
+Each computer keeps its finished games in **Desktop › Courtside Stat Desk › games**. To share them, open **Setup › Shared games folder** on each Courtside computer and point it at the same synced folder: Google Drive, OneDrive, iCloud Drive or Dropbox, with that app installed and signed in to the same account. Courtside lists the ones it finds on the computer; tap one (it adds a *Courtside Stat Desk games* folder inside) and press **Use this folder**, or type a full folder path.
+
+- **Start new game** then saves the finished game to the shared folder, and every computer sees it in **Past games**, season stats and last-game graphics.
+- The game in progress always stays on the computer running it, so two computers open at once never overwrite each other.
+- **Copy them to the shared folder** moves a computer's earlier games over (once per computer). Season ticks (Past games checkboxes) are shared too.
+- If the cloud folder isn't there (its app closed, no sign-in), Courtside says so and saves to the computer until it's back. Copy those games over later with the same button.
+- Use a folder just for Courtside. StatWoman games in the same folder are ignored, but keep them apart anyway.
+
 ## Season and last-game graphics
 
 Every game archived with **Start new game** feeds season stats. A season is a school year (August through July), and only games played **before tonight** count, so the numbers don't move while you enter stats. In **Setup › Past games**, untick a game (a scrimmage, say) to leave it out. Players are matched by jersey number and name (or number alone when a name is missing); teams by abbreviation, so keep each team's abbreviation the same all season.
