@@ -510,6 +510,49 @@ function fanData() {
   fanCache = { body, etag: '"' + crypto.createHash('sha1').update(body).digest('base64').slice(0, 20) + '"' };
   return fanCache;
 }
+// ---------- past games (archived in games/ by Start new game)
+// Run fn with an archived game swapped in for the current one (synchronous, so nothing else runs in between).
+function withGame(g, fn) {
+  const sg = game, sR = R;
+  try {
+    game = Object.assign(defaultGame(), g);
+    game.config = Object.assign({}, DEFAULT_CONFIG, game.config || {});
+    game.ui = Object.assign(DEFAULT_UI(), game.ui || {}); game.ui.clock.running = false;
+    for (const side of ['home', 'away']) E.assignIds(game.teams[side]);
+    R = E.replay(game);
+    return fn();
+  } finally { game = sg; R = sR; }
+}
+function pastGameFile(name) {
+  const f = path.basename(String(name || ''));
+  if (!/\.json$/i.test(f) || f === 'current.json') return null;
+  const fp = path.join(GAMES, f);
+  return fs.existsSync(fp) ? fp : null;
+}
+const pastCache = new Map(); // file -> { mtime, info }
+function pastGames() {
+  const out = [];
+  let files = [];
+  try { files = fs.readdirSync(GAMES).filter(f => f.endsWith('.json') && f !== 'current.json'); } catch {}
+  for (const f of files) {
+    const fp = path.join(GAMES, f);
+    try {
+      const mtime = fs.statSync(fp).mtimeMs, c = pastCache.get(f);
+      if (c && c.mtime === mtime) { out.push(c.info); continue; }
+      const g = JSON.parse(fs.readFileSync(fp, 'utf8'));
+      if (!g || !g.teams || !Array.isArray(g.plays)) continue;
+      const info = withGame(g, () => ({
+        file: f, date: g.created || new Date(mtime).toISOString(), plays: g.plays.length,
+        away: game.teams.away.name, awayAbbr: game.teams.away.abbr, home: game.teams.home.name, homeAbbr: game.teams.home.abbr,
+        awayScore: R.state.score.away, homeScore: R.state.score.home, final: !!R.state.final, status: R.state.final ? 'Final' : R.state.perText,
+      }));
+      pastCache.set(f, { mtime, info }); out.push(info);
+    } catch {}
+  }
+  return out.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+function readPastGame(name) { const fp = pastGameFile(name); if (!fp) return null; try { const g = JSON.parse(fs.readFileSync(fp, 'utf8')); return g && g.teams && Array.isArray(g.plays) ? g : null; } catch { return null; } }
+
 // printable box score for coaches (/print)
 function printData() {
   const T = game.teams, s = R.state, np = game.config.periods || 4, n = Math.max(np, s.per);
@@ -766,7 +809,23 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (p === '/api/state') return send(res, 200, payload());
-    if (p === '/api/print') return send(res, 200, printData());
+    if (p === '/api/print') {
+      if (!u.searchParams.get('game')) return send(res, 200, printData());
+      const g = readPastGame(u.searchParams.get('game'));
+      return g ? send(res, 200, withGame(g, printData)) : send(res, 404, { error: 'That game file was not found' });
+    }
+    if (p === '/api/pastgames') return send(res, 200, pastGames());
+    if (p === '/export/pastgame') {
+      const fp = pastGameFile(u.searchParams.get('game'));
+      if (!fp) return send(res, 404, 'not found', 'text/plain');
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="${path.basename(fp).replace(/"/g, '')}"` }); return res.end(fs.readFileSync(fp));
+    }
+    if (p === '/export/pastgame.csv') {
+      const g = readPastGame(u.searchParams.get('game'));
+      if (!g) return send(res, 404, 'not found', 'text/plain');
+      const csv = withGame(g, () => ({ name: `${game.teams.away.abbr}_at_${game.teams.home.abbr}_boxscore.csv`, body: boxScoreCSV() }));
+      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${csv.name.replace(/"/g, '')}"` }); return res.end(csv.body);
+    }
     if (p === '/fans.json') return sendFanData(req, res);
     if (p.startsWith('/logo/')) return sendFanLogo(res, p.slice(6));
     if (p === '/api/fanlink' && req.method === 'GET') return send(res, 200, fan.status);

@@ -120,6 +120,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--line)}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 10px}
 .modal.show{display:flex}
 .modal .card{width:min(1000px,100%)}
+table.past{width:100%;border-collapse:collapse}table.past td,table.past th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;font-size:14px;color:var(--ink)}table.past th{font-size:12px;color:var(--mute)}
 .adjgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .adjteam{background:#0d1220;border:1px solid var(--line);border-radius:14px;padding:12px}
 .adjteam h3{margin:0 0 10px;color:var(--ink);letter-spacing:.02em;font:600 20px Oswald;text-transform:uppercase;display:flex;align-items:center;gap:8px}
@@ -282,6 +283,9 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
     <a href="/export/game.json"><button>Save game file</button></a>
     <label style="display:inline-block"><button onclick="this.nextElementSibling.click()">Load game file</button><input type="file" id="loadFile" accept=".json" style="display:none"></label>
   </div>
+  <h3 style="margin:18px 0 4px">Past games</h3>
+  <p class="mut sm" style="margin:0 0 8px">Games are saved here when you press <b>Start new game</b>. Opening one doesn't change the game you're on.</p>
+  <div id="pastGames" class="mut sm">Loading…</div>
   <p class="sm" id="verLine" style="margin:12px 0 0"></p>
   <p class="mut sm" id="setupInfo"></p>
 </div></div>
@@ -787,6 +791,18 @@ const PRESETS = {
 };
 $('#cfgLevel').onchange = () => { const p = PRESETS[$('#cfgLevel').value]; if (!p) return; $('#cfgPeriods').value = String(p.periods); $('#cfgLen').value = p.plen; $('#cfgOT').value = p.otlen; $('#cfgTO').value = p.toTotal; $('#cfgFoul').value = p.foulRule; $('#cfgOut').value = p.foulOut; $('#cfgArc').value = p.arc; toast('Rules set: check timeouts against your league'); };
 ['#cfgPeriods', '#cfgLen', '#cfgOT', '#cfgTO', '#cfgFoul', '#cfgOut', '#cfgArc'].forEach(id => $(id).addEventListener('change', () => { const p = PRESETS[$('#cfgLevel').value]; if (!p) return; const cur = { periods: Number($('#cfgPeriods').value), plen: Number($('#cfgLen').value), otlen: Number($('#cfgOT').value), toTotal: Number($('#cfgTO').value), foulRule: $('#cfgFoul').value, foulOut: Number($('#cfgOut').value), arc: $('#cfgArc').value }; if (Object.keys(p).some(k => p[k] !== cur[k])) $('#cfgLevel').value = 'custom'; }));
+async function loadPastGames() {
+  const box = $('#pastGames'); if (!box) return;
+  let list; try { list = await api('/api/pastgames'); } catch { box.textContent = 'Could not load past games.'; return; }
+  if (!Array.isArray(list) || !list.length) { box.textContent = 'No past games yet.'; return; }
+  const q = f => encodeURIComponent(f);
+  box.innerHTML = `<table class="past"><tr><th>Date</th><th>Game</th><th></th></tr>${list.map(g => {
+    const d = new Date(g.date); const ds = isNaN(d) ? '' : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    return `<tr><td>${esc(ds)}</td><td><b>${esc(g.awayAbbr)} ${g.awayScore}</b> at <b>${esc(g.homeAbbr)} ${g.homeScore}</b> <span class="mut">· ${esc(g.status)}</span><div class="mut" style="font-size:12px">${esc(g.away)} at ${esc(g.home)}</div></td>
+      <td style="white-space:nowrap;text-align:right"><a href="/print?game=${q(g.file)}" target="_blank"><button>🖨 View / print</button></a> <a href="/export/pastgame.csv?game=${q(g.file)}"><button>CSV</button></a> <a href="/export/pastgame?game=${q(g.file)}"><button title="Download the game file">⬇</button></a></td></tr>`;
+  }).join('')}</table>`;
+}
+$('#setupBtn').addEventListener('click', loadPastGames);
 $('#setupBtn').onclick = openSetup;
 $('#closeSetup').onclick = () => $('#setup').classList.remove('show');
 $('#saveSetup').onclick = saveSetup;
