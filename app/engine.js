@@ -103,7 +103,7 @@ function replay(game, opts = {}) {
   const P = (s, id) => (players[s][id] = players[s][id] || blankPlayer());
   const st = {
     per: 1, clock: periodLen(1, cfg), score: { home: 0, away: 0 }, poss: null, arrow: null, final: false,
-    to: { home: cfg.toTotal, away: cfg.toTotal }, onCourt: { home: [], away: [] }, started: false,
+    to: { home: cfg.toTotal, away: cfg.toTotal }, onCourt: { home: [], away: [] }, started: false, ft: null,
   };
   const log = [], scoring = [], shots = [];
   const lastTouch = { home: null, away: null };
@@ -166,6 +166,7 @@ function replay(game, opts = {}) {
     if (st.final && p.type !== 'note' && p.type !== 'adjust') { /* plays after the final still count */ }
     if (c !== null && p.type !== 'endp') advance(c);
     const id = has(p.p) ? String(p.p) : '';
+    if (st.ft && ['shot', 'reb', 'to', 'endp', 'tip', 'held'].includes(p.type)) st.ft = null; // play moved on
     let desc = '', scored = 0;
     if (!['sub', 'timeout', 'media', 'note', 'endp', 'adjust', 'tfoul', 'toadj', 'arrow', 'tip', 'held', 'foul'].includes(p.type) && !(p.type === 'ft' && pendingFlip && pendingFlip.side === s)) pendingFlip = null;
     if (['shot', 'ft', 'reb', 'to', 'foul', 'tip', 'held'].includes(p.type)) st.started = true;
@@ -205,6 +206,10 @@ function replay(game, opts = {}) {
         }
         pendingFlip = null;
         const possAt = st.poss;
+        if (st.ft && st.ft.side === s) {
+          if (st.ft.oneAndOne) { st.ft = p.made ? Object.assign(st.ft, { oneAndOne: false, left: 1 }) : null; }
+          else { st.ft.left--; if (st.ft.left <= 0) st.ft = null; }
+        }
         tm.fta++;
         if (id) { P(s, id).fta++; lastTouch[s] = id; lastFeatured = { side: s, num: id }; }
         if (p.made) {
@@ -250,6 +255,19 @@ function replay(game, opts = {}) {
           else extra = ` (${pl.pf}${['', 'st', 'nd', 'rd'][pl.pf] || 'th'} foul)`;
         }
         if (k === 'o') { tm.to++; if (id) P(s, id).to++; st.poss = s; setPoss(o, 'to'); lastMiss = null; }
+        // free throws owed to the other team (st.ft), so the app knows which free throw is the last one
+        if (k !== 'o') {
+          const f = foulCount(s, st.per);
+          let n = 0, oneAndOne = false;
+          const prev = game.plays[i - 1] || {};
+          if (has(p.shots)) n = Math.max(0, Math.min(3, num(p.shots)));
+          else if (k === 't' || k === 'i' || k === 'f') n = 2;
+          else if (k === 's') n = prev.type === 'shot' && prev.made && prev.side === o && (!has(p.on) || String(prev.p) === String(p.on)) ? 1 : 2;
+          else if (cfg.foulRule === 'half') { if (f >= 10) n = 2; else if (f >= 7) { n = 1; oneAndOne = true; } }
+          else if (f >= 5) n = 2;
+          // after technical / intentional / flagrant free throws the shooting team gets the ball: the ball isn't live on a miss
+          st.ft = n ? { side: o, left: n, oneAndOne, dead: k === 't' || k === 'i' || k === 'f' } : st.ft;
+        }
         if (has(p.on)) lastTouch[o] = String(p.on);
         desc = `${k === 't' && !id ? 'Technical foul on the ' + (T[s].abbr || s).toUpperCase() + ' bench' : 'Foul on ' + nm(s, id)}${k !== 'p' && !(k === 't' && !id) ? ` (${FOUL_KIND[k]})` : ''}${extra}${has(p.on) ? `, fouled ${nm(o, p.on)}` : ''} · team fouls ${foulCount(s, st.per)}`;
         break;

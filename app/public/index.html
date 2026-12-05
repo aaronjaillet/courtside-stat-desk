@@ -404,6 +404,9 @@ function renderClock() {
   const g = $('#goBtn'); g.textContent = run ? '■ STOP' : '▶ START'; g.classList.toggle('stop', run);
 }
 setInterval(renderClock, 100);
+// a missed last free throw makes the ball live: start the clock (not after technical / intentional / flagrant shots)
+function liveBallStart() { if (D && !D.clock.running && liveLeft() > 0 && !D.state.final) { setTimeout(() => clockDo('start'), 150); toast('Missed last free throw · clock running'); } }
+function isLastFT(side) { const f = D.state.ft; return !!f && f.side === side && !f.dead && (f.oneAndOne || f.left <= 1); }
 const clockDo = (action, value) => api('/api/clock', 'POST', { action, value }).catch(() => toast('Clock: not connected'));
 $('#goBtn').onclick = () => clockDo(D.clock.running ? 'stop' : 'start');
 document.querySelectorAll('[data-adj]').forEach(b => b.onclick = () => clockDo('adjust', Number(b.dataset.adj)));
@@ -449,8 +452,12 @@ function act(a) {
     sel = null;
   } else if (a === 'fm' || a === 'fx') {
     const made = a === 'fm';
+    const last = isLastFT(side);
     const cid = post({ type: 'ft', side, p, made });
-    prompt = made ? null : { kind: 'reb', cid, side, p, ft: true };
+    if (!made && last) liveBallStart();
+    // a rebound only follows the last free throw (and never technical / intentional / flagrant ones)
+    const f = D.state.ft, moreToCome = f && f.side === side && (f.dead || (!f.oneAndOne && f.left > 1));
+    prompt = made || moreToCome ? null : { kind: 'reb', cid, side, p, ft: true };
     // the shooter stays selected for the next free throw
   } else if (a === 'reb') {
     post({ type: 'reb', side, p }); prompt = null; sel = null;
@@ -624,7 +631,7 @@ function renderQuick() {
   }
   if (Q.step === 'fouler') {
     box.append(el('div', { class: 'qh' }, el('h2', {}, `${nm(side, Q.shooter)} fouled on a ${pts} · by?`), close));
-    box.append(el('div', { class: 'row2 and1' }, oc(o).map(id => el('button', { style: `--tc:${col(o)}`, onclick: () => { post({ type: 'foul', side: o, p: id, kind: 's', on: Q.shooter }); toast(`Shooting foul on ${nm(o, id)}`); openFT(side, Q.shooter, pts, 'fouled'); } }, nm(o, id)))));
+    box.append(el('div', { class: 'row2 and1' }, oc(o).map(id => el('button', { style: `--tc:${col(o)}`, onclick: () => { post({ type: 'foul', side: o, p: id, kind: 's', on: Q.shooter, shots: pts }); toast(`Shooting foul on ${nm(o, id)}`); openFT(side, Q.shooter, pts, 'fouled'); } }, nm(o, id)))));
     box.append(el('div', { class: 'lbl' }, 'Free throws'));
     box.append(el('div', { class: 'row2' }, [1, 2, 3].map(n => el('button', { class: n === pts ? 'on' : '', onclick: () => { if (Q.loc) Q.loc.v = n; else Q.loc = { v: n }; renderQuick(); } }, `${n} shot${n > 1 ? 's' : ''}`))));
     return;
@@ -635,7 +642,7 @@ function renderQuick() {
       post({ type: 'ft', side, p: Q.shooter, made });
       if (Q.k < Q.n) { Q.k++; renderQuick(); return; }
       if (made) { toast(`${nm(side, Q.shooter)} free throws done`); qsClose(); }
-      else Object.assign(Q, { step: 'missed', ft: true }), renderQuick();
+      else { liveBallStart(); Object.assign(Q, { step: 'missed', ft: true }); renderQuick(); }
     };
     box.append(el('div', { class: 'big' }, el('button', { class: 'm', onclick: () => ft(true) }, '✓ Made'), el('button', { class: 'x', onclick: () => ft(false) }, '✗ Missed')));
     box.append(el('div', { class: 'mut sm' }, Q.from === 'and1' ? 'The basket counts. This is the and-1 free throw.' : 'Shooting foul: no shot attempt is charged.'));
