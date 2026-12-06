@@ -61,6 +61,7 @@ module.exports = function makeUno({ dataDir, values, log }) {
     if (/^(game )?(clock|time)( text)?$/.test(f)) return 'clock';
     if (/period|quarter|\bqtr\b|\bhalf\b/.test(f)) return 'period';
     if (side) {
+      if (/\bppp\b|per ?poss/.test(f)) return side + '_ppp';
       if (/score|goals?|points?|pts/.test(f)) return side + '_score';
       if (/foul/.test(f)) return side + '_fouls';
       if (/bonus/.test(f)) return side + '_bonus_on';

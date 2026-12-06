@@ -279,9 +279,10 @@ const TEAM_ROWS = [
   ['Free Throws', t => `${t.ftm}-${t.fta}`], ['FT %', t => pctTxt(t.ftm, t.fta)], ['Rebounds', t => t.reb], ['Offensive Reb', t => t.oreb], ['Defensive Reb', t => t.dreb],
   ['Assists', t => t.ast], ['Steals', t => t.stl], ['Blocks', t => t.blk], ['Turnovers', t => t.to], ['Fouls', t => t.pf],
   ['Points off Turnovers', t => t.offTO], ['Second-Chance Points', t => t.second], ['Points in the Paint', t => t.paint], ['Fast-Break Points', t => t.fb], ['Bench Points', t => t.bench],
-  ['Largest Lead', t => t.largestLead], ['Longest Run', t => t.longestRun], ['Possessions', t => t.poss], ['Time of Possession', t => E.fmtMin(t.top)],
+  ['Largest Lead', t => t.largestLead], ['Longest Run', t => t.longestRun], ['Possessions', t => t.poss], ['Points per Possession', t => pppTxt(t)], ['Time of Possession', t => E.fmtMin(t.top)],
 ];
-const TEAM_KEYS = ['fg', 'fg_pct', 'p3', 'p3_pct', 'ft', 'ft_pct', 'reb', 'oreb', 'dreb', 'ast', 'stl', 'blk', 'to', 'pf', 'pts_off_to', 'second_chance', 'paint', 'fast_break', 'bench', 'largest_lead', 'longest_run', 'possessions', 'top'];
+const TEAM_KEYS = ['fg', 'fg_pct', 'p3', 'p3_pct', 'ft', 'ft_pct', 'reb', 'oreb', 'dreb', 'ast', 'stl', 'blk', 'to', 'pf', 'pts_off_to', 'second_chance', 'paint', 'fast_break', 'bench', 'largest_lead', 'longest_run', 'possessions', 'ppp', 'top'];
+function pppTxt(t) { return t.poss ? (t.pts / t.poss).toFixed(2) : '—'; }
 
 function playerRows(side) {
   const rows = [];
@@ -340,7 +341,7 @@ function linescoreRow() {
 // ---------------------------------------------------------------- UNO Overlays
 const UNO_SOURCES = [
   ['Scoreboard', [['period', 'Period (1ST, 2ND… OT, FINAL)'], ['period_num', 'Period number'], ['clock', 'Clock text (7:42)'], ['clock_tenths', 'Clock text with tenths under a minute'], ['clock_minutes', 'Clock minutes (for UNO\'s own running clock)'], ['clock_seconds', 'Clock seconds (for UNO\'s own running clock)'], ['clock_control', 'Clock start/pause button (UNO\'s own clock)'], ['clock_running', 'Clock running (true/false)'], ['info', 'Info text (TIMEOUT, HALFTIME, FINAL, runs, your text)'], ['info_on', 'Info text showing (true/false)'], ['run', 'Run text (VHHS 8-0 RUN)'], ['scorebug_show', 'Scorebug showing (true/false; false while a graphic is on)'], ['last_play', 'Last play']]],
-  ...['home', 'away'].map(side => [side === 'home' ? 'Home team' : 'Away team', [['_name', 'Name'], ['_short', 'Scorebug name'], ['_abbr', 'Abbreviation'], ['_score', 'Score'], ['_fouls', 'Team fouls'], ['_bonus', 'Bonus text (BONUS / DOUBLE BONUS)'], ['_bonus_on', 'In the bonus (true/false)'], ['_to', 'Timeouts left'], ['_poss', 'Has the ball (true/false)'], ['_arrow', 'Has the arrow (true/false)'], ['_color', 'Color'], ['_logo_url', 'Logo (image URL)'], ['_fg', 'Field goals (made-att)'], ['_fg_pct', 'FG %'], ['_p3', '3PT (made-att)'], ['_reb', 'Rebounds'], ['_to_count', 'Turnovers'], ['_top_scorer', 'Top scorer (#2 HAYES 14)']].map(([k, l]) => [side + k, `${side === 'home' ? 'Home' : 'Away'}: ${l}`])]),
+  ...['home', 'away'].map(side => [side === 'home' ? 'Home team' : 'Away team', [['_name', 'Name'], ['_short', 'Scorebug name'], ['_abbr', 'Abbreviation'], ['_score', 'Score'], ['_fouls', 'Team fouls'], ['_bonus', 'Bonus text (BONUS / DOUBLE BONUS)'], ['_bonus_on', 'In the bonus (true/false)'], ['_to', 'Timeouts left'], ['_poss', 'Has the ball (true/false)'], ['_arrow', 'Has the arrow (true/false)'], ['_color', 'Color'], ['_logo_url', 'Logo (image URL)'], ['_fg', 'Field goals (made-att)'], ['_fg_pct', 'FG %'], ['_p3', '3PT (made-att)'], ['_reb', 'Rebounds'], ['_to_count', 'Turnovers'], ['_ppp', 'Points per possession'], ['_top_scorer', 'Top scorer (#2 HAYES 14)']].map(([k, l]) => [side + k, `${side === 'home' ? 'Home' : 'Away'}: ${l}`])]),
   ['Lower third (featured player)', [['lt_show', 'Lower third on (true/false)'], ['lt_name', 'Full name'], ['lt_first', 'First name'], ['lt_last', 'Last name'], ['lt_number', 'Number'], ['lt_title', 'Title (#2 CARTER HAYES)'], ['lt_headline', 'Headline (TONIGHT / SHOOTING / DEFENSE)'], ['lt_line', 'Stat line'], ['lt_line2', 'Second line (min, fouls, +/-)'], ['lt_bio', 'Bio (G · Sr. · 6-2)'], ['lt_team', 'Team abbreviation'], ['lt_color', 'Team color'], ['lt_photo_url', 'Headshot (image URL)'], ['lt_logo_url', 'Team logo (image URL)'], ...[1, 2, 3, 4].flatMap(i => [['lt_label' + i, `Stat box ${i} label`], ['lt_value' + i, `Stat box ${i} value`]])]],
 ];
 // Logos and headshots go to UNO as full web addresses. The overlay is drawn by OBS, which may be on another computer,
@@ -374,7 +375,7 @@ function unoValues() {
   for (let i = 1; i <= 4; i++) { v['lt_label' + i] = fe['label' + i]; v['lt_value' + i] = fe['value' + i]; }
   for (const side of ['home', 'away']) {
     const t = R.team[side], L = E.leaders(R, side).pts;
-    Object.assign(v, { [side + '_name']: sb[side + '_name'], [side + '_short']: sb[side + '_short'], [side + '_abbr']: sb[side + '_abbr'], [side + '_score']: sb[side + '_score'], [side + '_fouls']: sb[side + '_fouls'], [side + '_bonus']: sb[side + '_bonus'], [side + '_bonus_on']: !!sb[side + '_bonus'], [side + '_to']: sb[side + '_to'], [side + '_poss']: !!sb[side + '_poss'], [side + '_arrow']: !!sb[side + '_arrow'], [side + '_color']: sb[side + '_color'], [side + '_logo_url']: absUrl(sb[side + '_logo_url']), [side + '_fg']: `${t.fgm}-${t.fga}`, [side + '_fg_pct']: pctTxt(t.fgm, t.fga), [side + '_p3']: `${t.p3m}-${t.p3a}`, [side + '_reb']: t.reb, [side + '_to_count']: t.to, [side + '_top_scorer']: L ? `#${E.dn(L.num)} ${cap(lastName(rosterEntry(side, L.num).name))} ${L.v}`.replace(/\s+/g, ' ') : '' });
+    Object.assign(v, { [side + '_name']: sb[side + '_name'], [side + '_short']: sb[side + '_short'], [side + '_abbr']: sb[side + '_abbr'], [side + '_score']: sb[side + '_score'], [side + '_fouls']: sb[side + '_fouls'], [side + '_bonus']: sb[side + '_bonus'], [side + '_bonus_on']: !!sb[side + '_bonus'], [side + '_to']: sb[side + '_to'], [side + '_poss']: !!sb[side + '_poss'], [side + '_arrow']: !!sb[side + '_arrow'], [side + '_color']: sb[side + '_color'], [side + '_logo_url']: absUrl(sb[side + '_logo_url']), [side + '_fg']: `${t.fgm}-${t.fga}`, [side + '_fg_pct']: pctTxt(t.fgm, t.fga), [side + '_p3']: `${t.p3m}-${t.p3a}`, [side + '_reb']: t.reb, [side + '_to_count']: t.to, [side + '_ppp']: pppTxt(t), [side + '_top_scorer']: L ? `#${E.dn(L.num)} ${cap(lastName(rosterEntry(side, L.num).name))} ${L.v}`.replace(/\s+/g, ' ') : '' });
   }
   return v;
 }
@@ -523,7 +524,7 @@ function fanData() {
     toTotal: game.config.toTotal,
     // the clock: while running, the moment it reaches 0:00 (server time); the page ticks it down itself
     clock: c.running ? { running: true, endsAt: Math.round(c.at + c.left * 1000) } : { running: false, left: c.left },
-    teamStats: TEAM_ROWS.filter(([l]) => !/Possessions|Time of Possession/.test(l)).map(([label, f]) => [label, f(R.team.away), f(R.team.home)]),
+    teamStats: TEAM_ROWS.filter(([l]) => !/Possession/.test(l)).map(([label, f]) => [label, f(R.team.away), f(R.team.home)]),
     plays,
   };
   const body = JSON.stringify(data);
