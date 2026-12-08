@@ -22,6 +22,7 @@
  *   tfoul   {side, n}         team fouls fix: +n / -n this period (or half), never below 0
  *   toadj   {side, n}         timeouts-left fix: +n gives timeouts back, -n takes them away
  *   arrow   {side}            possession arrow fix: the arrow now points to side
+ *   poss    {side}            possession fix: side has the ball now
  *   note    {text}
  */
 
@@ -168,7 +169,7 @@ function replay(game, opts = {}) {
     const id = has(p.p) ? String(p.p) : '';
     if (st.ft && ['shot', 'reb', 'to', 'endp', 'tip', 'held'].includes(p.type)) st.ft = null; // play moved on
     let desc = '', scored = 0;
-    if (!['sub', 'timeout', 'media', 'note', 'endp', 'adjust', 'tfoul', 'toadj', 'arrow', 'tip', 'held', 'foul'].includes(p.type) && !(p.type === 'ft' && pendingFlip && pendingFlip.side === s)) pendingFlip = null;
+    if (!['sub', 'timeout', 'media', 'note', 'endp', 'adjust', 'tfoul', 'toadj', 'arrow', 'poss', 'tip', 'held', 'foul'].includes(p.type) && !(p.type === 'ft' && pendingFlip && pendingFlip.side === s)) pendingFlip = null;
     if (['shot', 'ft', 'reb', 'to', 'foul', 'tip', 'held'].includes(p.type)) st.started = true;
 
     switch (p.type) {
@@ -324,6 +325,7 @@ function replay(game, opts = {}) {
         break;
       }
       case 'arrow': { st.arrow = s; desc = `Possession arrow set to ${(T[s].abbr || s).toUpperCase()}`; break; }
+      case 'poss': { setPoss(s, 'fix'); desc = `Possession correction: ${(T[s].abbr || s).toUpperCase()} ball`; break; }
       case 'media': desc = 'Media timeout'; break;
       case 'note': desc = p.text || 'Note'; break;
       default: desc = p.type;

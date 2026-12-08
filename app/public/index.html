@@ -46,6 +46,8 @@ textarea{width:100%;-webkit-user-select:text;user-select:text}
 .tmh .meta{font-size:12px;line-height:1.35;opacity:.95}
 .tmh .bonus{display:inline-block;background:#ffd400;color:#111;font:700 11px Oswald;letter-spacing:.06em;padding:1px 6px;border-radius:4px;margin-left:4px}
 .tmh .poss{font:700 12px Oswald;color:#ffd400;letter-spacing:.08em}
+.tmh .givebal{margin-left:8px;padding:2px 8px;font:600 11px Oswald;letter-spacing:.08em;color:var(--mute);background:transparent;border:1px dashed var(--line);border-radius:999px;cursor:pointer}
+.tmh .givebal:hover{color:#ffd400;border-color:#ffd400}
 .tmb{padding:0 10px 10px;display:flex;flex-direction:column;gap:8px}
 .five{display:grid;grid-template-columns:1fr;gap:6px}
 .pl{display:grid;grid-template-columns:54px 1fr auto;align-items:center;gap:8px;text-align:left;padding:7px 9px;border-radius:12px;border-left:6px solid var(--tc,#555);min-height:58px}
@@ -193,7 +195,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
   <span class="grow"></span>
   <button id="reqBadge" hidden style="background:#3a2300;border-color:var(--acc);color:var(--acc2);font-weight:700"></button>
   <button id="undoBtn">↶ Undo</button>
-  <button id="adjBtn" title="Correct the score, team fouls, timeouts or the possession arrow">± <span class="lbl">Adjust</span></button>
+  <button id="adjBtn" title="Correct the score, team fouls, timeouts, who has the ball or the possession arrow">± <span class="lbl">Adjust</span></button>
   <a href="/booth" target="_blank"><button>🎙 <span class="lbl">Booth</span></button></a>
   <a href="/gfx" target="_blank"><button>📺 <span class="lbl">Graphics</span></button></a>
   <a href="/uno" target="_blank"><button>🟧 <span class="lbl">UNO</span></button></a>
@@ -694,7 +696,7 @@ function renderTeam(side) {
   const box = $('#team-' + side); box.innerHTML = '';
   const st = D.state, tm = D.team[side], c = col(side);
   const head = el('div', { class: 'tmh' + (sel && sel.side === side && sel.p === '' ? ' sel' : ''), style: `background:linear-gradient(90deg,${c},color-mix(in srgb,${c} 55%,#000))`, title: 'Tap for team stats (team rebound / team turnover / bench technical)', onclick: () => pick(side, '') },
-    el('div', {}, el('div', { class: 'ab' }, ab(side)), el('div', { class: 'meta' }, `Fouls ${tm.foulsNow}`, st.bonus[side] ? el('span', { class: 'bonus' }, st.bonus[side]) : null, el('br'), `TO left ${st.to[side]}`, st.poss === side && !st.final ? el('span', { class: 'poss' }, '  ● BALL') : null)),
+    el('div', {}, el('div', { class: 'ab' }, ab(side)), el('div', { class: 'meta' }, `Fouls ${tm.foulsNow}`, st.bonus[side] ? el('span', { class: 'bonus' }, st.bonus[side]) : null, el('br'), `TO left ${st.to[side]}`, st.final ? null : st.poss === side ? el('span', { class: 'poss' }, '  ● BALL') : el('button', { class: 'givebal', title: `Fix possession: give ${ab(side)} the ball`, onclick: e => { e.stopPropagation(); post({ type: 'poss', side }); toast(`${ab(side)} ball (possession fixed)`); } }, '○ Ball'))),
     el('div', { class: 'pts' }, st.score[side]));
   box.append(head);
   const body = el('div', { class: 'tmb' });
@@ -1063,10 +1065,12 @@ function renderAdjust() {
   $('#adjBody').innerHTML = `<div class="adjgrid">${['away', 'home'].map(s => `<div class="adjteam"><h3><i style="background:${esc(D.game.teams[s].color || '#888')}"></i>${esc(D.game.teams[s].name)}</h3>
       ${row('Score', s, st.score[s], 'adjust')}${row('Team fouls', s, D.team[s].foulsNow, 'tfoul')}${row('Timeouts left', s, st.to[s], 'toadj')}
       ${st.bonus[s] ? `<div class="mut sm" style="margin-top:6px">${esc(ab(s))} shoots the ${esc(st.bonus[s].toLowerCase())}</div>` : ''}</div>`).join('')}</div>
+    <div class="adjarrow"><span>Ball (possession)</span>${['away', 'home'].map(s => `<button data-poss="${s}" class="${st.poss === s ? 'on' : ''}">${s === 'away' ? '● ' : ''}${esc(ab(s))}${s === 'home' ? ' ●' : ''}</button>`).join('')}</div>
     <div class="adjarrow"><span>Possession arrow</span>${['away', 'home'].map(s => `<button data-arrow="${s}" class="${st.arrow === s ? 'on' : ''}">${s === 'away' ? '◀ ' : ''}${esc(ab(s))}${s === 'home' ? ' ▶' : ''}</button>`).join('')}</div>`;
 }
 $('#adjBody').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.poss) { if (D.state.poss === b.dataset.poss) return; post({ type: 'poss', side: b.dataset.poss }); toast(ab(b.dataset.poss) + ' ball'); return; }
   if (b.dataset.arrow) { if (D.state.arrow === b.dataset.arrow) return; post({ type: 'arrow', side: b.dataset.arrow }); toast('Arrow → ' + ab(b.dataset.arrow)); return; }
   const n = Number(b.dataset.n), side = b.dataset.s, t = b.dataset.a;
   if (t === 'tfoul' && n < 0 && !D.team[side].foulsNow) return;
