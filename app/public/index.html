@@ -98,7 +98,7 @@ textarea{width:100%;-webkit-user-select:text;user-select:text}
 .chip{padding:8px 11px;border-radius:999px;font-weight:600;border-left:5px solid var(--tc,var(--line))}
 .chip.on{background:var(--acc);color:#1b0d00}
 .court{position:relative;margin-top:8px;margin-bottom:2px}
-.court svg{display:block;width:auto;max-width:100%;height:min(210px,26vh);margin:0 auto;border-radius:10px;background:#c98a4b;cursor:crosshair}
+.court svg{display:block;width:auto;max-width:100%;height:min(226px,28vh);margin:0 auto;border-radius:10px;background:#c98a4b;cursor:crosshair}
 .court .hint{display:block;text-align:center;margin-top:3px;font-size:11px;color:var(--mute);pointer-events:none}
 .misc{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
 .misc button{font-size:12.5px;padding:8px 3px;line-height:1.15}
@@ -682,10 +682,10 @@ function drawCourt() {
     <circle cx="250" cy="52" r="8" fill="none" stroke="#ff5a1f" stroke-width="3"/><line x1="220" y1="40" x2="280" y2="40" stroke="#fff" stroke-width="4"/>
     <path d="M190 468 A60 60 0 0 1 310 468" fill="none" stroke="#fff" stroke-width="3"/>`;
   const dot = pendingLoc ? `<circle cx="${pendingLoc.x}" cy="${pendingLoc.y}" r="12" fill="#ffd400" stroke="#000" stroke-width="3"/><text x="${pendingLoc.x + 16}" y="${pendingLoc.y + 6}" font-size="22" font-weight="800" fill="#000">${pendingLoc.v}</text>` : '';
-  $('#court').innerHTML = `<svg viewBox="0 0 500 330" id="courtSvg">${lines}${dot}</svg><div class="hint">${pendingLoc ? `Spot set (${pendingLoc.v}pt${pendingLoc.paint ? ', paint' : ''}): now tap 2/3 ✓ or ✗ · tap again to move` : 'Tap where the shot was taken: then made / missed / fouled and the shooter'}</div>`;
+  $('#court').innerHTML = `<svg viewBox="0 0 500 380" id="courtSvg">${lines}${dot}</svg><div class="hint">${pendingLoc ? `Spot set (${pendingLoc.v}pt${pendingLoc.paint ? ', paint' : ''}): now tap 2/3 ✓ or ✗ · tap again to move` : 'Tap where the shot was taken: then made / missed / fouled and the shooter'}</div>`;
   $('#courtSvg').onclick = e => {
     const r = e.currentTarget.getBoundingClientRect();
-    const x = Math.round((e.clientX - r.left) / r.width * 500), y = Math.round((e.clientY - r.top) / r.height * 330);
+    const x = Math.round((e.clientX - r.left) / r.width * 500), y = Math.round((e.clientY - r.top) / r.height * 380);
     pendingLoc = null;
     openQuick({ x, y, v: shotValue(x, y), paint: inPaint(x, y) });
   };
