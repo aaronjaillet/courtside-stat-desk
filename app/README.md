@@ -91,6 +91,8 @@ Each computer keeps its finished games in **Desktop › Courtside Stat Desk › 
 
 Every game archived with **Start new game** feeds season stats. A season is a school year (August through July), and only games played **before tonight** count, so the numbers don't move while you enter stats. In **Setup › Past games**, untick a game (a scrimmage, say) to leave it out. Players are matched by jersey number and name (or number alone when a name is missing); teams by abbreviation, so keep each team's abbreviation the same all season.
 
+**Girls and boys:** set **Teams are: Girls / Boys** in the game settings (Setup). Saved teams remember it, so loading *VHHS Girls* sets it for you. When it's set, season and last-game numbers only use past games tagged the same, so both teams can keep the same abbreviation (VHHS) on the scorebug. In **Setup › Past games**, the **Team** column shows each game's tag; games from before this setting are guessed from the team names (Girls, Lady…, Boys) or show **?**. Pick Girls or Boys for any **?** game so it counts. With *Teams are* left on *Not set*, every game with that abbreviation counts, as before.
+
 - **Player graphics: Tonight / Season / Last game** in the on-air panel sets what a tap on a box score row (or *Last play's player*) shows. *Season*: PPG, RPG, APG and FG% with games played. *Last game*: their line from the team's previous game, the opponent and the result.
 - **Team season** lower third: record, points for and against per game, shooting.
 - **Season: away / home** boards: the team's season leaders (points, rebounds, assists, 3-pointers per game) next to the record and team averages.

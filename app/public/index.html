@@ -307,6 +307,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
     <label class="f">Scorebug during graphics<select id="cfgBug"><option value="any">Hide for lower thirds and boards</option><option value="board">Hide for full-screen boards only</option><option value="never">Always show</option></select></label>
     <label class="f">Lower thirds<select id="cfgL3"><option value="stack">Scorebug stacks in the top right, lower third takes its spot</option><option value="pop">Pop out of the scorebug (scorebug stays on)</option><option value="separate">Separate, above the scorebug</option></select></label>
     <div class="f">Access PIN for iPads and other devices<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input id="cfgPin" type="password" inputmode="numeric" maxlength="8" placeholder="4–8 digits" autocomplete="new-password" aria-label="New access PIN" style="width:130px"><button type="button" id="pinSet">Set PIN</button><button type="button" id="pinOff">Remove PIN</button></span><small id="pinNote" style="display:block;opacity:.8;margin-top:4px"></small></div>
+    <label class="f">Teams are<select id="cfgSquad"><option value="">Not set</option><option value="girls">Girls</option><option value="boys">Boys</option></select></label>
     <label class="f">Your team<select id="cfgOurs"><option value="home">Home</option><option value="away">Away</option></select></label>
   </div>
   <div class="row">
@@ -324,7 +325,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
   <h3 style="margin:18px 0 4px">Shared games folder</h3>
   <div id="sharedBox" class="sm"></div>
   <h3 style="margin:18px 0 4px">Past games</h3>
-  <p class="mut sm" style="margin:0 0 8px">Games are saved here when you press <b>Start new game</b>. Opening one doesn't change the game you're on. <b>Season</b>: games from August through July count toward season and last-game graphics for the teams in them; untick a game (a scrimmage, say) to leave it out.</p>
+  <p class="mut sm" style="margin:0 0 8px">Games are saved here when you press <b>Start new game</b>. Opening one doesn't change the game you're on. <b>Season</b>: games from August through July count toward season and last-game graphics for the teams in them; untick a game (a scrimmage, say) to leave it out. <b>Team</b>: when <i>Teams are</i> (game settings) says Girls or Boys, only past games tagged the same count, so set it for any game marked “?”.</p>
   <div id="pastGames" class="mut sm">Loading…</div>
   <p class="sm" id="verLine" style="margin:12px 0 0"></p>
   <p class="mut sm" id="setupInfo"></p>
@@ -899,7 +900,7 @@ function fillTeam(side, t) {
 function formTeam(side) { return { name: $('#' + side + 'Name').value.trim(), abbr: $('#' + side + 'Abbr').value.trim().toUpperCase(), short: $('#' + side + 'Short').value.trim().toUpperCase(), color: $('#' + side + 'Color').value, color2: $('#' + side + 'Color2').value, logoUrl: $('#' + side + 'Logo').value.trim(), roster: parseRoster($('#' + side + 'Roster').value) }; }
 function libSelect(side) {
   const sel = el('select', { id: side + 'Lib', style: 'flex:1;min-width:0' }, el('option', { value: '' }, LIB.teams.length ? 'Load a saved team…' : 'No saved teams yet'), LIB.teams.map(t => el('option', { value: t.key }, `${t.label} (${t.roster.length} players)`)));
-  sel.onchange = () => { const t = LIB.teams.find(x => x.key === sel.value); if (t) { fillTeam(side, t); toast(`${t.label} loaded: press Save setup to use it`); } };
+  sel.onchange = () => { const t = LIB.teams.find(x => x.key === sel.value); if (t) { fillTeam(side, t); if (t.squad && $('#cfgSquad')) $('#cfgSquad').value = t.squad; toast(`${t.label} loaded: press Save setup to use it`); } };
   return sel;
 }
 function teamForm(side) {
@@ -907,7 +908,7 @@ function teamForm(side) {
   return el('div', {}, el('h3', {}, side === 'home' ? 'Home team' : 'Away team'),
     el('div', { class: 'row', style: 'margin-bottom:8px' }, libSelect(side),
       el('input', { id: side + 'Label', placeholder: 'Library name, e.g. VHHS Girls', value: t.label || '', style: 'width:170px' }),
-      el('button', { onclick: async () => { const tm = Object.assign(formTeam(side), { label: $('#' + side + 'Label').value.trim() || $('#' + side + 'Name').value.trim() }); const r = await api('/api/library/save', 'POST', { team: tm }); LIB.teams = r.teams; refreshLibSelects(); toast(`Saved "${tm.label}" to the team library`); } }, 'Save to library')),
+      el('button', { onclick: async () => { const tm = Object.assign(formTeam(side), { label: $('#' + side + 'Label').value.trim() || $('#' + side + 'Name').value.trim(), squad: $('#cfgSquad') ? $('#cfgSquad').value : '' }); const r = await api('/api/library/save', 'POST', { team: tm }); LIB.teams = r.teams; refreshLibSelects(); toast(`Saved "${tm.label}" to the team library`); } }, 'Save to library')),
     el('div', { class: 'row' },
       el('label', { class: 'f', style: 'flex:2' }, 'Name', el('input', { id: side + 'Name', value: t.name || '' })),
       el('label', { class: 'f', style: 'flex:1' }, 'Abbrev.', el('input', { id: side + 'Abbr', value: t.abbr || '', maxlength: 6 })),
@@ -937,14 +938,14 @@ async function openSetup() {
   $('#setHome').append(teamForm('home')); $('#setAway').append(teamForm('away'));
   const c = D.game.config;
   $('#cfgLevel').value = c.level || 'hs'; $('#cfgArc').value = c.arc || 'hs';
-  $('#cfgPeriods').value = String(c.periods || 4); $('#cfgLen').value = c.plen; $('#cfgOT').value = c.otlen; $('#cfgTO').value = c.toTotal; $('#cfgFoul').value = c.foulRule; $('#cfgOut').value = c.foulOut; $('#cfgStop').value = c.autoStop === false ? '0' : '1'; $('#cfgOurs').value = c.ourTeam || 'home'; $('#cfgBug').value = c.bugHide || 'any'; $('#cfgL3').value = ['pop', 'separate'].includes(c.l3Style) ? c.l3Style : 'stack';
+  $('#cfgPeriods').value = String(c.periods || 4); $('#cfgLen').value = c.plen; $('#cfgOT').value = c.otlen; $('#cfgTO').value = c.toTotal; $('#cfgFoul').value = c.foulRule; $('#cfgOut').value = c.foulOut; $('#cfgStop').value = c.autoStop === false ? '0' : '1'; $('#cfgOurs').value = c.ourTeam || 'home'; $('#cfgSquad').value = ['girls', 'boys'].includes(c.squad) ? c.squad : ''; $('#cfgBug').value = c.bugHide || 'any'; $('#cfgL3').value = ['pop', 'separate'].includes(c.l3Style) ? c.l3Style : 'stack';
   $('#setupInfo').innerHTML = `Data files folder: <b>${esc(D.outputDir)}</b><br>Open the entry app on another device at: ${D.addresses.map(a => `<b>${esc(a)}</b>`).join(' · ')}`;
   $('#setup').classList.add('show');
 }
 async function saveSetup() {
   const teams = {};
   for (const s of ['home', 'away']) teams[s] = Object.assign(formTeam(s), { label: $('#' + s + 'Label').value.trim() });
-  const r = await api('/api/setup', 'POST', { teams, config: { level: $('#cfgLevel').value, arc: $('#cfgArc').value, periods: Number($('#cfgPeriods').value), plen: Number($('#cfgLen').value) || 8, otlen: Number($('#cfgOT').value) || 4, toTotal: Number($('#cfgTO').value) || 5, foulRule: $('#cfgFoul').value, foulOut: Number($('#cfgOut').value) || 5, autoStop: $('#cfgStop').value === '1', ourTeam: $('#cfgOurs').value, bugHide: $('#cfgBug').value, l3Style: $('#cfgL3').value } });
+  const r = await api('/api/setup', 'POST', { teams, config: { level: $('#cfgLevel').value, arc: $('#cfgArc').value, periods: Number($('#cfgPeriods').value), plen: Number($('#cfgLen').value) || 8, otlen: Number($('#cfgOT').value) || 4, toTotal: Number($('#cfgTO').value) || 5, foulRule: $('#cfgFoul').value, foulOut: Number($('#cfgOut').value) || 5, autoStop: $('#cfgStop').value === '1', ourTeam: $('#cfgOurs').value, squad: $('#cfgSquad').value, bugHide: $('#cfgBug').value, l3Style: $('#cfgL3').value } });
   toast('Setup saved' + (r && r.logos && r.logos.length ? ' · ' + r.logos.join(' · ') : '')); $('#setup').classList.remove('show');
 }
 // one tap sets every rule for the level; change any of them afterwards and the menu shows Custom
@@ -960,12 +961,13 @@ async function loadPastGames() {
   let list; try { list = await api('/api/pastgames'); } catch { box.textContent = 'Could not load past games.'; return; }
   if (!Array.isArray(list) || !list.length) { box.textContent = 'No past games yet.'; return; }
   const q = f => encodeURIComponent(f);
-  box.innerHTML = `<table class="past"><tr><th>Season</th><th>Date</th><th>Game</th><th></th></tr>${list.map(g => {
+  box.innerHTML = `<table class="past"><tr><th>Season</th><th>Team</th><th>Date</th><th>Game</th><th></th></tr>${list.map(g => {
     const d = new Date(g.date); const ds = isNaN(d) ? '' : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-    return `<tr><td style="white-space:nowrap"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${g.counts ? 'checked' : ''} onchange="seasonCount('${esc(g.file)}', this.checked)" style="width:18px;height:18px">${esc(g.season)}</label></td><td>${esc(ds)}</td><td><b>${esc(g.awayAbbr)} ${g.awayScore}</b> at <b>${esc(g.homeAbbr)} ${g.homeScore}</b> <span class="mut">· ${esc(g.status)}</span><div class="mut" style="font-size:12px">${esc(g.away)} at ${esc(g.home)}</div></td>
+    return `<tr><td style="white-space:nowrap"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${g.counts ? 'checked' : ''} onchange="seasonCount('${esc(g.file)}', this.checked)" style="width:18px;height:18px">${esc(g.season)}</label></td><td><select onchange="seasonSquad('${esc(g.file)}', this.value)" style="width:auto;padding:4px 6px${g.squad ? '' : ';border-color:#ffc46b'}"><option value="" ${g.squad ? '' : 'selected'}>?</option><option value="girls" ${g.squad === 'girls' ? 'selected' : ''}>Girls</option><option value="boys" ${g.squad === 'boys' ? 'selected' : ''}>Boys</option></select></td><td>${esc(ds)}</td><td><b>${esc(g.awayAbbr)} ${g.awayScore}</b> at <b>${esc(g.homeAbbr)} ${g.homeScore}</b> <span class="mut">· ${esc(g.status)}</span><div class="mut" style="font-size:12px">${esc(g.away)} at ${esc(g.home)}</div></td>
       <td style="white-space:nowrap;text-align:right"><a href="/print?game=${q(g.file)}" target="_blank"><button>🖨 View / print</button></a> <a href="/export/pastgame.csv?game=${q(g.file)}"><button>CSV</button></a> <a href="/export/pastgame?game=${q(g.file)}"><button title="Download the game file">⬇</button></a></td></tr>`;
   }).join('')}</table>`;
 }
+window.seasonSquad = async (file, squad) => { const r = await apiTry('/api/season/squad', 'POST', { file, squad }); toast(r && r.ok ? (squad ? `Tagged ${squad}` : 'Untagged') : 'Could not change that'); };
 window.seasonCount = async (file, counts) => { const r = await apiTry('/api/season/count', 'POST', { file, counts }); toast(r && r.ok ? (counts ? 'Counts toward season stats' : 'Left out of season stats') : 'Could not change that'); };
 // ---------- shared games folder (a synced cloud folder every computer points at)
 async function loadShared() {

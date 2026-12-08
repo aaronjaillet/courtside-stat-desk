@@ -151,7 +151,7 @@ function writeLib(l) { fs.writeFileSync(LIB_FILE, JSON.stringify(l, null, 1)); }
 const libKey = t => String(t.key || `${t.abbr || t.name}-${t.label || ''}`).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 function cleanTeam(t) {
   const roster = (t.roster || []).filter(r => r && /^\d+$/.test(String(r.num ?? '').trim())).map(r => ({ num: String(r.num).trim(), name: String(r.name || '').trim(), pos: r.pos || '', yr: r.yr || '', ht: r.ht || '', note: r.note || '' }));
-  return { key: libKey(t), label: String(t.label || t.name || t.abbr || 'Team'), name: String(t.name || ''), abbr: String(t.abbr || '').toUpperCase().slice(0, 6), short: String(t.short || '').toUpperCase().slice(0, 12), color: t.color || '#444444', color2: t.color2 || '#d3202f', logoUrl: t.logoUrl || '', roster, source: t.source || '', saved: new Date().toISOString() };
+  return { key: libKey(t), label: String(t.label || t.name || t.abbr || 'Team'), name: String(t.name || ''), abbr: String(t.abbr || '').toUpperCase().slice(0, 6), short: String(t.short || '').toUpperCase().slice(0, 12), color: t.color || '#444444', color2: t.color2 || '#d3202f', logoUrl: t.logoUrl || '', roster, squad: ['girls', 'boys'].includes(t.squad) ? t.squad : '', source: t.source || '', saved: new Date().toISOString() };
 }
 async function fetchLogo(abbr, url) {
   // download a logo from a web address into assets/logos/<ABBR>.<ext>
@@ -619,7 +619,7 @@ function pastGames() {
       pastCache.set(f, { mtime, info }); out.push(info);
     } catch {}
   }
-  return out.map(x => Object.assign({}, x, { season: seasonOf(x.date), counts: !seasonCfg.excluded.includes(x.file) })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  return out.map(x => { const sm = gameSummary(x.file); return Object.assign({}, x, { season: seasonOf(x.date), counts: !seasonCfg.excluded.includes(x.file), squad: (seasonCfg.squad || {})[x.file] || (sm && sm.squad) || '', squadSet: !!(seasonCfg.squad || {})[x.file] || !!(sm && sm.squad) }); }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 // ---------- season and last-game stats, built from the games archived by Start new game
 // A season is a school year (Aug 1 - Jul 31). Every archived game counts unless it's unticked in Setup › Past games
@@ -632,6 +632,10 @@ refreshSeason();
 const saveSeason = () => { try { fs.writeFileSync(seasonFile(), JSON.stringify(seasonCfg, null, 1)); } catch {} };
 function seasonOf(d) { const t = new Date(d); if (isNaN(t)) return ''; const y = t.getFullYear(), start = t.getMonth() >= 7 ? y : y - 1; return `${start}-${String((start + 1) % 100).padStart(2, '0')}`; }
 const abKey = a => String(a || '').trim().toUpperCase();
+// girls / boys: Setup › "Teams are" (config.squad), a tag from Setup › Past games (season.json), or a guess from the team names
+function guessSquad(names) { const t = names.join(' '); return /\b(girls?|lady|ladies|women|womens|women's)\b/i.test(t) ? 'girls' : /\b(boys?|men|mens|men's)\b/i.test(t) ? 'boys' : ''; }
+const squadOfGame = g => (g.config && ['girls', 'boys'].includes(g.config.squad) ? g.config.squad : '') || guessSquad([g.teams.home.name, g.teams.away.name, g.teams.home.label, g.teams.away.label].filter(Boolean));
+const currentSquad = () => squadOfGame(game);
 const nmKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const SUM_KEYS = ['pts', 'fgm', 'fga', 'p3m', 'p3a', 'ftm', 'fta', 'oreb', 'dreb', 'reb', 'ast', 'stl', 'blk', 'to', 'pf', 'secs'];
 // one archived game boiled down to what season stats need (cached by file and modified time)
@@ -654,7 +658,7 @@ function gameSummary(f) {
       const tot = {}; for (const k of SUM_KEYS) tot[k] = t[k] || 0; tot.pts = R.state.score[s];
       return { abbr: abKey(game.teams[s].abbr), name: game.teams[s].name, score: R.state.score[s], tot, players };
     };
-    return { file: f, date: g.created || new Date(mtime).toISOString(), final: !!R.state.final, home: side('home'), away: side('away') };
+    return { file: f, date: g.created || new Date(mtime).toISOString(), final: !!R.state.final, squad: squadOfGame(g), home: side('home'), away: side('away') };
   });
   sumCache.set(f, { mtime, sum });
   return sum;
@@ -663,11 +667,13 @@ function gameSummary(f) {
 function seasonGames(abbr, season) {
   const A = abKey(abbr); if (!A) return [];
   season = season || seasonOf(game.created || Date.now());
-  const files = [...archiveFiles().keys()];
+  const files = [...archiveFiles().keys()], want = currentSquad();
   const out = [];
   for (const f of files) {
     if (seasonCfg.excluded.includes(f)) continue;
     const g = gameSummary(f); if (!g || seasonOf(g.date) !== season) continue;
+    // girls and boys stay apart: with tonight's game set to one, only games tagged the same count
+    if (want && ((seasonCfg.squad || {})[f] || g.squad) !== want) continue;
     const us = g.home.abbr === A ? 'home' : g.away.abbr === A ? 'away' : null; if (!us) continue;
     const them = us === 'home' ? 'away' : 'home';
     out.push({ file: f, date: g.date, home: us === 'home', us: g[us], them: g[them], result: g[us].score > g[them].score ? 'W' : g[us].score < g[them].score ? 'L' : 'T' });
@@ -707,7 +713,7 @@ function seasonLine(x) {
 let seasonMemo = null;
 function seasonBoth() {
   refreshSeason();
-  let stamp = ''; try { stamp = [...archiveFiles()].map(([f, fp]) => f + fs.statSync(fp).mtimeMs).join() + JSON.stringify(seasonCfg.excluded) + game.teams.home.abbr + game.teams.away.abbr + seasonOf(game.created) + JSON.stringify([game.teams.home.roster, game.teams.away.roster]); } catch {}
+  let stamp = ''; try { stamp = [...archiveFiles()].map(([f, fp]) => f + fs.statSync(fp).mtimeMs).join() + JSON.stringify(seasonCfg.excluded) + JSON.stringify(seasonCfg.squad || {}) + currentSquad() + game.teams.home.abbr + game.teams.away.abbr + seasonOf(game.created) + JSON.stringify([game.teams.home.roster, game.teams.away.roster]); } catch {}
   if (seasonMemo && seasonMemo.stamp === stamp) return seasonMemo.data;
   const data = {};
   for (const side of ['home', 'away']) {
@@ -998,6 +1004,12 @@ const server = http.createServer(async (req, res) => {
       return g ? send(res, 200, withGame(g, printData)) : send(res, 404, { error: 'That game file was not found' });
     }
     if (p === '/api/pastgames') return send(res, 200, pastGames());
+    if (p === '/api/season/squad' && req.method === 'POST') {
+      const b = await body(req), f = pastGameFile(b.file) ? path.basename(b.file) : null;
+      if (!f) return send(res, 404, { error: 'That game file was not found' });
+      refreshSeason(); seasonCfg.squad = Object.assign({}, seasonCfg.squad); if (['girls', 'boys'].includes(b.squad)) seasonCfg.squad[f] = b.squad; else delete seasonCfg.squad[f];
+      saveSeason(); changed('season girls/boys'); return send(res, 200, { ok: true });
+    }
     if (p === '/api/season/count' && req.method === 'POST') {
       // tick / untick a past game for season stats (a scrimmage, say)
       const b = await body(req), f = pastGameFile(b.file) ? path.basename(b.file) : null;
