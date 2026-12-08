@@ -524,7 +524,7 @@ function fanData() {
     toTotal: game.config.toTotal,
     // the clock: while running, the moment it reaches 0:00 (server time); the page ticks it down itself
     clock: c.running ? { running: true, endsAt: Math.round(c.at + c.left * 1000) } : { running: false, left: c.left },
-    teamStats: TEAM_ROWS.filter(([l]) => !/Possession/.test(l)).map(([label, f]) => [label, f(R.team.away), f(R.team.home)]),
+    teamStats: TEAM_ROWS.filter(([l]) => !/^(Possessions|Time of Possession)$/.test(l)).map(([label, f]) => [label, f(R.team.away), f(R.team.home)]),
     plays,
   };
   const body = JSON.stringify(data);
