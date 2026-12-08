@@ -255,6 +255,9 @@ function replay(game, opts = {}) {
           else extra = ` (${pl.pf}${['', 'st', 'nd', 'rd'][pl.pf] || 'th'} foul)`;
         }
         if (k === 'o') { tm.to++; if (id) P(s, id).to++; st.poss = s; setPoss(o, 'to'); lastMiss = null; }
+        // any other foul gives the ball to the team that was fouled (free throws or a throw-in), e.g. a loose-ball
+        // foul on a rebound by the team that just shot; a foul by the defense leaves it where it is
+        else if (k !== 't' && st.poss !== o) { setPoss(o, 'foul'); lastMiss = null; }
         // free throws owed to the other team (st.ft), so the app knows which free throw is the last one
         if (k !== 'o') {
           const f = foulCount(s, st.per);
