@@ -1,5 +1,9 @@
 # Games home page (one link for every game)
 
+**Live at https://1rebelathleticsstats.com** (Cloudflare Worker `rebel-live`, code in `worker.js`). It serves `index.html` straight from this repository, so to change the game list, edit `SETTINGS` in `index.html` and commit; the site updates within about a minute. Tunnels: `courtside-basketball` (basketball.1rebelathleticsstats.com → 127.0.0.1:8789) and `statwoman-football` (football.1rebelathleticsstats.com → 127.0.0.1:8797).
+
+The steps below are for setting it up somewhere else.
+
 `index.html` is a single page that lists every game you stream, basketball (Courtside) and football (StatWoman), with the live score, period and clock. Fans open one address, such as `yourdomain.com`, and tap the game they want. It updates by itself every 15 seconds.
 
 Each game shows as **Live**, **Pregame** or **Final** on its own. Live games go to the top. A game whose computer is off, or whose fan link isn't on, shows **Not live right now**.
