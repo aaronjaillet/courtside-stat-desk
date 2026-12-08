@@ -113,6 +113,7 @@ textarea{width:100%;-webkit-user-select:text;user-select:text}
 .log .it .m{font-size:11px;color:var(--mute)}
 .log .it.score{background:#132a1c}
 .tabs{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.tabs button{padding:6px 10px;font-size:13px}
+.tabs.tview button{padding:4px 9px;font-size:12px;opacity:.95}
 table{width:100%;border-collapse:collapse;font-size:13px}
 td,th{padding:5px 5px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 td:first-child,th:first-child{text-align:left}
@@ -341,7 +342,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const other = t => t === 'home' ? 'away' : 'home';
 const dn = id => String(id ?? '').split('~')[0];
 const pid = r => String(r.id || r.num);
-let D = null, sel = null /* {side, p} p='' = team */, armed = null /* bench player waiting to sub in {side,p} */, prompt = null, editId = null, statTab = 'away', fTeam = 'home', fCat = 'line';
+let D = null, sel = null /* {side, p} p='' = team */, armed = null /* bench player waiting to sub in {side,p} */, prompt = null, editId = null, statTab = 'away', fTeam = 'home', fCat = 'line', tView = 'game', tSide = 'home';
+window.setTView = v => { tView = v; renderStats(); }; window.setTSide = v => { tSide = v; renderStats(); };
 let pendingLoc = null, clockRecv = 0;
 
 function toast(t) { const x = $('#toast'); x.textContent = t; x.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => x.style.display = 'none', 2200); }
@@ -851,7 +853,18 @@ function renderStats() {
       ids.map(id => { const p = P[id]; return `<tr class="${oc(s).includes(id) ? 'oncourt' : ''}" style="cursor:pointer" onclick="featurePlayer('${s}','${id}')"><td>#${esc(dn(id))}${p.starter ? '*' : ''} ${esc(last(s, id))}</td><td>${mm(p.secs)}</td><td><b>${p.pts}</b></td><td>${p.fgm}-${p.fga}</td><td>${p.p3m}-${p.p3a}</td><td>${p.ftm}-${p.fta}</td><td>${p.reb}</td><td>${p.ast}</td><td>${p.stl}</td><td>${p.blk}</td><td>${p.to}</td><td style="${p.pf >= 4 ? 'color:var(--bad);font-weight:700' : ''}">${p.pf}</td><td>${p.pm > 0 ? '+' : ''}${p.pm}</td></tr>`; }).join('') +
       `<tr class="tot"><td>Team</td><td></td><td>${t.pts}</td><td>${t.fgm}-${t.fga}</td><td>${t.p3m}-${t.p3a}</td><td>${t.ftm}-${t.fta}</td><td>${t.reb}</td><td>${t.ast}</td><td>${t.stl}</td><td>${t.blk}</td><td>${t.to}</td><td>${t.pf}</td><td></td></tr></table>`;
   } else if (statTab === 'team') {
-    b.innerHTML = `<table><tr><th></th><th>${esc(ab('away'))}</th><th>${esc(ab('home'))}</th></tr>${D.teamRows.map(r => `<tr><td>${esc(r.stat)}</td><td>${esc(r.away)}</td><td>${esc(r.home)}</td></tr>`).join('')}</table>`;
+    // Game totals, one quarter, or every quarter side by side for one team
+    const PER = D.teamRowsPer || [];
+    if (tView !== 'game' && tView !== 'byq' && !PER.find(x => String(x.per) === tView)) tView = 'game';
+    const seg = `<div class="tabs tview">${[['game', 'Game'], ...PER.map(x => [String(x.per), x.label + (x.current ? ' (now)' : '')]), ['byq', 'By quarter']].map(([v, l]) => `<button class="${tView === v ? 'on' : ''}" onclick="setTView('${v}')">${esc(l)}</button>`).join('')}</div>`;
+    if (tView === 'byq') {
+      const s = tSide;
+      const tog = `<div class="tabs">${['away', 'home'].map(x => `<button class="${s === x ? 'on' : ''}" onclick="setTSide('${x}')">${esc(ab(x))}</button>`).join('')}</div>`;
+      b.innerHTML = seg + tog + `<table><tr><th></th>${PER.map(x => `<th>${esc(x.label)}</th>`).join('')}<th>Game</th></tr>${D.teamRows.map((r, i) => `<tr><td>${esc(r.stat)}</td>${PER.map(x => `<td>${esc(x.rows[i][s])}</td>`).join('')}<td><b>${esc(r[s])}</b></td></tr>`).join('')}</table>`;
+    } else {
+      const rows = tView === 'game' ? D.teamRows : PER.find(x => String(x.per) === tView).rows;
+      b.innerHTML = seg + `<table><tr><th></th><th>${esc(ab('away'))}</th><th>${esc(ab('home'))}</th></tr>${rows.map(r => `<tr><td>${esc(r.stat)}</td><td>${esc(r.away)}</td><td>${esc(r.home)}</td></tr>`).join('')}</table>`;
+    }
   } else {
     const n = D.team.home.per.length, np = D.game.config.periods || 4;
     const hd = Array.from({ length: n }, (_, k) => `<th>${k < np ? k + 1 : 'OT' + (k - np + 1 > 1 ? k - np + 1 : '')}</th>`).join('');

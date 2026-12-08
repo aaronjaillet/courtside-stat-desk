@@ -283,6 +283,36 @@ const TEAM_ROWS = [
 ];
 const TEAM_KEYS = ['fg', 'fg_pct', 'p3', 'p3_pct', 'ft', 'ft_pct', 'reb', 'oreb', 'dreb', 'ast', 'stl', 'blk', 'to', 'pf', 'pts_off_to', 'second_chance', 'paint', 'fast_break', 'bench', 'largest_lead', 'longest_run', 'possessions', 'ppp', 'top'];
 function pppTxt(t) { return t.poss ? (t.pts / t.poss).toFixed(2) : '—'; }
+// team stats for each quarter (and overtime): the game replayed to the end of each period, minus the period before
+let perMemo = null;
+function teamByPeriod() {
+  if (perMemo && perMemo.R === R) return perMemo.data;
+  const np = game.config.periods || 4, ends = [];
+  game.plays.forEach((p, i) => { if (p.type === 'endp') ends.push(i); });
+  const snap = k => k === 0 ? null : (k <= ends.length ? E.replay(Object.assign({}, game, { plays: game.plays.slice(0, ends[k - 1] + 1) })).team : R.team);
+  const nPer = Math.min(R.state.per, ends.length + 1), data = [];
+  let prev = snap(0);
+  for (let k = 1; k <= nPer; k++) {
+    const cur = snap(k); if (!cur) break;
+    const team = {};
+    for (const side of ['home', 'away']) {
+      const d = {};
+      for (const key of Object.keys(cur[side])) if (typeof cur[side][key] === 'number') d[key] = cur[side][key] - (prev ? prev[side][key] || 0 : 0);
+      d.poss = Math.round(d.fga - d.oreb + d.to + 0.44 * d.fta);
+      team[side] = d;
+    }
+    // largest lead and longest run inside the period, from the scoring log
+    const sc = R.scoring.filter(x => x.per === k), startDiff = prev ? (prev.home.pts - prev.away.pts) : 0;
+    let mh = Math.max(0, startDiff), ma = Math.max(0, -startDiff), run = { side: null, pts: 0 }, lr = { home: 0, away: 0 };
+    for (const x of sc) { const df = x.home - x.away; mh = Math.max(mh, df); ma = Math.max(ma, -df); run = run.side === x.side ? { side: x.side, pts: run.pts + x.pts } : { side: x.side, pts: x.pts }; lr[x.side] = Math.max(lr[x.side], run.pts); }
+    team.home.largestLead = mh; team.away.largestLead = ma; team.home.longestRun = lr.home; team.away.longestRun = lr.away;
+    const label = k <= np ? (np === 2 ? ['1st half', '2nd half'][k - 1] : ['1st', '2nd', '3rd', '4th'][k - 1] || k + 'th') : (k === np + 1 ? 'OT' : 'OT' + (k - np));
+    data.push({ per: k, label, current: k > ends.length && !R.state.final, rows: TEAM_ROWS.map(([lb, f]) => ({ stat: lb, home: f(team.home), away: f(team.away) })) });
+    prev = cur;
+  }
+  perMemo = { R, data };
+  return data;
+}
 
 function playerRows(side) {
   const rows = [];
@@ -490,7 +520,7 @@ function payload() {
     featured: featuredData(), scorebug: scorebug(), leaders: leadersRow(), lastTouch: R.lastTouch, lastFeatured: R.lastFeatured, clock: clockInfo(),
     talking: talkingPoints(), outputDir: OUT, launcher: LAUNCHER, version: { current: VERSION, latest: latestVersion, updatedFrom }, addresses: addresses(),
     arcs: E.ARCS, photos: photosMap(), logos: { home: logoFor('home').url, away: logoFor('away').url },
-    fanLink: Object.assign({}, fan.status, { port: FAN_PORT }), season: seasonBoth(), teamRows: TEAM_ROWS.map(([label, f]) => ({ stat: label, home: f(R.team.home), away: f(R.team.away) })),
+    fanLink: Object.assign({}, fan.status, { port: FAN_PORT }), season: seasonBoth(), teamRows: TEAM_ROWS.map(([label, f]) => ({ stat: label, home: f(R.team.home), away: f(R.team.away) })), teamRowsPer: teamByPeriod(),
   };
 }
 // ---------------------------------------------------------------- fan page (public, read-only)

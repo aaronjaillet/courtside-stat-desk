@@ -87,6 +87,10 @@ Each computer keeps its finished games in **Desktop › Courtside Stat Desk › 
 - If the cloud folder isn't there (its app closed, no sign-in), Courtside says so and saves to the computer until it's back. Copy those games over later with the same button.
 - Use a folder just for Courtside. StatWoman games in the same folder are ignored, but keep them apart anyway.
 
+## Team stats by quarter
+
+The **Team** stats tab has **Game** (totals), one button per quarter (and overtime; the quarter being played is marked *now*) for both teams side by side, and **By quarter**: one team's stats with a column for each quarter plus the game total. Largest lead and longest run are counted inside each quarter.
+
 ## Season and last-game graphics
 
 Every game archived with **Start new game** feeds season stats. A season is a school year (August through July), and only games played **before tonight** count, so the numbers don't move while you enter stats. In **Setup › Past games**, untick a game (a scrimmage, say) to leave it out. Players are matched by jersey number and name (or number alone when a name is missing); teams by abbreviation, so keep each team's abbreviation the same all season.
