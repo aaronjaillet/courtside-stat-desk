@@ -815,7 +815,8 @@ function sendFanLogo(res, side) {
   res.end(fs.readFileSync(l.file));
 }
 // The fan-only server: listens on this computer only (127.0.0.1); cloudflared connects to it and gives it a public address.
-let FAN_PORT = PORT + 1; // moves to a free port if something else already uses it
+const FAN_HOME = PORT + 1; // the permanent address's Cloudflare route points here
+let FAN_PORT = FAN_HOME; // moves to a free port if something else already uses it
 const FAN_FILES = { '/': 'fans.html', '/fans': 'fans.html', '/fonts/fonts.css': 'fonts/fonts.css', '/icons/fans-192.png': 'icons/booth-192.png', '/icons/fans-180.png': 'icons/booth-180.png' };
 const fanServer = http.createServer((req, res) => {
   try {
@@ -832,7 +833,7 @@ const fanServer = http.createServer((req, res) => {
     res.end(fs.readFileSync(fp));
   } catch (e) { res.writeHead(500); res.end(); }
 });
-const fan = require('./fanlink')({ dataDir: DATA, port: () => FAN_PORT, log: m => console.log(new Date().toLocaleTimeString(), m) });
+const fan = require('./fanlink')({ dataDir: DATA, port: () => FAN_PORT, fixedPort: FAN_HOME, log: m => console.log(new Date().toLocaleTimeString(), m) });
 fan.onChange(() => broadcast('state', payload()));
 
 function addresses() {
@@ -1287,7 +1288,24 @@ if (require.main === module) {
     if (e.code === 'EADDRINUSE' && FAN_PORT !== 0) { console.error('Fan page server: port ' + FAN_PORT + ' is busy, using another one'); FAN_PORT = 0; fanTries = 0; return fanServer.listen(0, '127.0.0.1'); }
     console.error('Fan page server: ' + e.message);
   });
-  fanServer.on('listening', () => { FAN_PORT = fanServer.address().port; console.log('   Fan page server on 127.0.0.1:' + FAN_PORT); fan.resume(); });
+  // On another port, the permanent fan address (wired to FAN_HOME in Cloudflare) gives fans "Bad gateway",
+  // so every 5 seconds check whether our own port is free again and move back to it.
+  let backTimer = null;
+  const tryBack = () => {
+    const probe = require('net').createServer();
+    probe.once('error', () => {});
+    probe.listen(FAN_HOME, '127.0.0.1', () => probe.close(() => {
+      if (FAN_PORT === FAN_HOME) return;
+      console.log('   Fan page server: port ' + FAN_HOME + ' is free again, moving back');
+      fanServer.close(); if (fanServer.closeAllConnections) fanServer.closeAllConnections();
+      FAN_PORT = FAN_HOME; fanTries = 0; fanServer.listen(FAN_HOME, '127.0.0.1');
+    }));
+  };
+  fanServer.on('listening', () => {
+    FAN_PORT = fanServer.address().port; console.log('   Fan page server on 127.0.0.1:' + FAN_PORT);
+    clearInterval(backTimer); if (FAN_PORT !== FAN_HOME) { backTimer = setInterval(tryBack, 5000); backTimer.unref(); }
+    fan.resume();
+  });
   fanServer.listen(FAN_PORT, '127.0.0.1');
   server.listen(PORT, '0.0.0.0', () => {
     writeOutputs();

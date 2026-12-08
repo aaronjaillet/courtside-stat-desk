@@ -14,7 +14,7 @@ const path = require('path');
 const os = require('os');
 const cp = require('child_process');
 
-module.exports = function fanLink({ dataDir, port, log }) {
+module.exports = function fanLink({ dataDir, port, fixedPort, log }) {
   const CFG_FILE = path.join(dataDir, 'fanlink.json');
   const BIN_DIR = process.platform === 'win32'
     ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Courtside Stat Desk', 'bin')
@@ -72,6 +72,10 @@ module.exports = function fanLink({ dataDir, port, log }) {
       try { exe = await download(); } catch (e) { fail('Could not download cloudflared: ' + e.message + '. Check the internet connection.'); return; }
     }
     if (!status.on) { set({ state: 'off' }); return; } // turned off while downloading
+    // a permanent address is wired to one port in Cloudflare (the route's Service URL), so it can't follow
+    // the fan page if it had to move to another port (the old copy still held it after an update, or another
+    // program uses it). Wait until it's back on its own port; the server keeps trying to move back.
+    if (cfg.token && fixedPort && port() !== fixedPort) { fail(`The fan page is on port ${port()} instead of ${fixedPort} (something else was using it), so the permanent address can't reach it yet. Trying again`); return; }
     // the fan page server must answer here first, or Cloudflare shows fans "Bad gateway"
     if (!(await localOK())) { fail('The fan page server on this computer is not answering yet'); return; }
     if (!status.on || child) return;
