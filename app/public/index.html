@@ -801,11 +801,16 @@ function renderEdit() {
   const sel_ = (label, key, opts, s = side) => { const v = F[key] ?? ''; const se = el('select', { onchange: e => { F[key] = e.target.value === 'true' ? true : e.target.value === 'false' ? false : e.target.value; } }, opts.map(([val, l]) => { const o = el('option', { value: String(val) }, l); if (String(val) === String(v)) o.selected = true; return o; })); return el('label', {}, label, se); };
   const players = (s, none = 'Team / none') => [['', none], ...rosterOf(s).map(r => [pid(r), `#${r.num} ${r.name}`])];
   const g = el('div', { class: 'grid' });
+  // the rebound after a missed shot / free throw is its own play right after it: shown and changed here
+  const nxt = D.game.plays[D.game.plays.findIndex(x => x.id === editId) + 1], hadReb = nxt && nxt.type === 'reb';
+  let REB = hadReb ? `${nxt.side}|${nxt.p || ''}` : '';
+  const rebSel = () => el('label', {}, 'Rebound', el('select', { onchange: e => { REB = e.target.value; } },
+    [['', 'None'], ...['away', 'home'].flatMap(s => [...rosterOf(s).map(r => [`${s}|${pid(r)}`, `${ab(s)} #${r.num} ${r.name}`]), [`${s}|`, `${ab(s)} team rebound`]])].map(([val, l]) => { const op = el('option', { value: val }, l); if (val === REB) op.selected = true; return op; })));
   if (!['endp', 'note', 'held'].includes(F.type)) g.append(sel_('Team', 'side', [['away', ab('away')], ['home', ab('home')]]));
   const o = other(side);
   switch (F.type) {
-    case 'shot': g.append(sel_('Shooter', 'p', players(side)), sel_('Points', 'v', [[2, '2'], [3, '3']]), sel_('Result', 'made', [[true, 'Made'], [false, 'Missed']]), sel_('Assist', 'ast', players(side, 'None')), sel_('Blocked by', 'blk', players(o, 'None'), o), sel_('Paint', 'paint', [[false, 'No'], [true, 'Yes']]), sel_('Fast break', 'fb', [[false, 'No'], [true, 'Yes']])); break;
-    case 'ft': g.append(sel_('Shooter', 'p', players(side)), sel_('Result', 'made', [[true, 'Made'], [false, 'Missed']])); break;
+    case 'shot': g.append(sel_('Shooter', 'p', players(side)), sel_('Points', 'v', [[2, '2'], [3, '3']]), sel_('Result', 'made', [[true, 'Made'], [false, 'Missed']]), sel_('Assist', 'ast', players(side, 'None')), rebSel(), sel_('Paint', 'paint', [[false, 'No'], [true, 'Yes']]), sel_('Fast break', 'fb', [[false, 'No'], [true, 'Yes']])); break;
+    case 'ft': g.append(sel_('Shooter', 'p', players(side)), sel_('Result', 'made', [[true, 'Made'], [false, 'Missed']]), rebSel()); break;
     case 'reb': g.append(sel_('Rebounder', 'p', players(side, 'Team rebound')), sel_('Kind', 'kind', [['', 'Automatic'], ['off', 'Offensive'], ['def', 'Defensive']])); break;
     case 'to': g.append(sel_('Turnover by', 'p', players(side, 'Team turnover')), sel_('Stolen by', 'stl', players(o, 'None'), o), sel_('Kind', 'kind', [['', '—'], ['bad', 'Bad pass'], ['lost', 'Lost ball'], ['travel', 'Travel'], ['dbl', 'Double dribble'], ['oob', 'Out of bounds'], ['3s', '3 seconds'], ['5s', '5 seconds'], ['10s', '10 seconds'], ['bc', 'Backcourt'], ['sc', 'Shot clock'], ['lane', 'Lane'], ['other', 'Other']])); break;
     case 'foul': g.append(sel_('Foul on', 'p', players(side, 'Bench / coach')), sel_('Kind', 'kind', [['p', 'Personal'], ['s', 'Shooting'], ['o', 'Offensive'], ['t', 'Technical'], ['i', 'Intentional'], ['f', 'Flagrant']]), sel_('Fouled', 'on', players(o, '—'), o)); break;
@@ -824,7 +829,7 @@ function renderEdit() {
   box.append(el('div', { class: 'edit card', style: 'border-color:var(--acc);margin-bottom:8px' },
     el('div', { class: 'pt osw', style: 'color:var(--acc2);font-size:13px' }, 'Fix play: ' + ((D.log.find(l => l.id === editId) || {}).desc || '')), g,
     el('div', { class: 'row' },
-      el('button', { class: 'on', onclick: async () => { if (typeof F.clock === 'string') { const m = /^(\d+):(\d\d)(\.\d)?$/.exec(F.clock.trim()); F.clock = m ? Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number(m[3]) : 0) : F.clock; } for (const k of ['ast', 'blk', 'stl', 'on']) if (F[k] === '') delete F[k]; F.v = Number(F.v || 2); await api('/api/play/' + editId, 'PUT', { play: F }); editId = null; toast('Play updated'); } }, 'Save changes'),
+      el('button', { class: 'on', onclick: async () => { if (typeof F.clock === 'string') { const m = /^(\d+):(\d\d)(\.\d)?$/.exec(F.clock.trim()); F.clock = m ? Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number(m[3]) : 0) : F.clock; } for (const k of ['ast', 'blk', 'stl', 'on']) if (F[k] === '') delete F[k]; F.v = Number(F.v || 2); const extra = ['shot', 'ft'].includes(F.type) && REB !== (hadReb ? `${nxt.side}|${nxt.p || ''}` : '') ? { rebound: REB ? { side: REB.split('|')[0], p: REB.split('|')[1] } : null } : {}; if (extra.rebound && F.made) toast('A made shot has no rebound'); await api('/api/play/' + editId, 'PUT', Object.assign({ play: F }, extra)); editId = null; toast('Play updated'); } }, 'Save changes'),
       el('button', { onclick: e => tapTwice(e.currentTarget, 'Tap again to delete', async () => { await api('/api/play/' + editId, 'DELETE'); editId = null; toast('Play deleted'); }) }, 'Delete play'),
       el('button', { onclick: () => { editId = null; renderAll(); } }, 'Cancel'))));
 }

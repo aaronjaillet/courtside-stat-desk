@@ -1046,7 +1046,17 @@ const server = http.createServer(async (req, res) => {
       const id = p.split('/')[3];
       const idx = game.plays.findIndex(x => String(x.id) === id || (x.cid && x.cid === id));
       if (idx < 0) return send(res, 404, { error: 'not found' });
-      if (req.method === 'PUT') { const b = await body(req); game.plays[idx] = Object.assign(b.play || b, { id: game.plays[idx].id }); changed('edit play'); return send(res, 200, { ok: true }); }
+      if (req.method === 'PUT') {
+        const b = await body(req); game.plays[idx] = Object.assign(b.play || b, { id: game.plays[idx].id });
+        // the play editor can also set the rebound that follows a missed shot or free throw (the next play, when it's a rebound)
+        if (b.rebound !== undefined && ['shot', 'ft'].includes(game.plays[idx].type)) {
+          const nx = game.plays[idx + 1], has = nx && nx.type === 'reb', rb = b.rebound;
+          if (!rb || game.plays[idx].made) { if (has && !rb) game.plays.splice(idx + 1, 1); }
+          else if (has) Object.assign(nx, { side: rb.side, p: rb.p || '', kind: '' });
+          else game.plays.splice(idx + 1, 0, { type: 'reb', side: rb.side, p: rb.p || '', clock: game.plays[idx].clock, id: 'p' + nextId++ });
+        }
+        changed('edit play'); return send(res, 200, { ok: true });
+      }
       if (req.method === 'PATCH' || (req.method === 'POST' && u.searchParams.get('merge'))) { const b = await body(req); Object.assign(game.plays[idx], b.play || b, { id: game.plays[idx].id }); changed('update play'); return send(res, 200, { ok: true }); }
       if (req.method === 'DELETE') { game.plays.splice(idx, 1); changed('delete play'); return send(res, 200, { ok: true }); }
       if (req.method === 'POST') { const b = await body(req); const pl = Object.assign(b.play || b, { id: 'p' + nextId++ }); game.plays.splice(idx, 0, pl); changed('insert play'); return send(res, 200, { ok: true, id: pl.id }); }
