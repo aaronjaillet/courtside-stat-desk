@@ -1044,10 +1044,23 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/play' && req.method === 'POST') { const b = await body(req); const pl = addPlay(b.play || b); return send(res, 200, { ok: true, id: pl.id, desc: (R.log.find(l => l.id === pl.id) || {}).desc }); }
     if (p.startsWith('/api/play/')) {
       const id = p.split('/')[3];
-      const idx = game.plays.findIndex(x => String(x.id) === id || (x.cid && x.cid === id));
+      let idx = game.plays.findIndex(x => String(x.id) === id || (x.cid && x.cid === id));
       if (idx < 0) return send(res, 404, { error: 'not found' });
       if (req.method === 'PUT') {
-        const b = await body(req); game.plays[idx] = Object.assign(b.play || b, { id: game.plays[idx].id });
+        const b = await body(req), oldClock = game.plays[idx].clock;
+        game.plays[idx] = Object.assign(b.play || b, { id: game.plays[idx].id });
+        // a new time on a play moves it to its place in that period (a sub entered late, say), so the play-by-play
+        // reads in order and minutes / plus-minus count from the right moment
+        const nc = game.plays[idx].clock;
+        if (typeof nc === 'number' && nc !== oldClock && game.plays[idx].type !== 'endp') {
+          const pl = game.plays[idx];
+          let start = idx; while (start > 0 && game.plays[start - 1].type !== 'endp') start--;
+          let end = idx; while (end < game.plays.length - 1 && game.plays[end + 1].type !== 'endp') end++;
+          game.plays.splice(idx, 1); end--;
+          let at = start;
+          while (at <= end && !(typeof game.plays[at].clock === 'number' && game.plays[at].clock < nc)) at++;
+          game.plays.splice(at, 0, pl); idx = at;
+        }
         // the play editor can also set the rebound that follows a missed shot or free throw (the next play, when it's a rebound)
         if (b.rebound !== undefined && ['shot', 'ft'].includes(game.plays[idx].type)) {
           const nx = game.plays[idx + 1], has = nx && nx.type === 'reb', rb = b.rebound;
