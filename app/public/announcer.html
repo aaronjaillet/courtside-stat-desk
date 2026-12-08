@@ -210,6 +210,7 @@ table.dl td.nmc{max-width:0;overflow:hidden;text-overflow:ellipsis;cursor:pointe
   .db .dc.away{grid-column:1;grid-row:1}.db .dc.home{grid-column:2;grid-row:1}.db .dc.cmpc{grid-column:1;grid-row:2}.db .dc.side{grid-column:2;grid-row:2}
   .dtp ul{columns:1;max-height:calc(5 * 1.3em + 6px)}
 }
+.qvs{display:flex;gap:4px;margin:-2px 0 6px;flex-wrap:wrap}.qvs .qv{font:600 11px Oswald;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--mute);cursor:pointer}.qvs .qv.on{background:var(--acc);border-color:var(--acc);color:#1b0d00}
 </style>
 <script src="/lock.js"></script>
 </head>
@@ -230,6 +231,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const Q = new URLSearchParams(location.search);
 const FROM = Q.get('name') || 'Booth';
+var tView = 'game', tSide = 'home', dView = 'game';
 let D = null, recv = 0, tab = 'ov', showBench = { home: false, away: false }, notesDirty = false, openP = null;
 const T = s => D.game.teams[s];
 const ab = s => esc((T(s).abbr || s).toUpperCase());
@@ -294,7 +296,21 @@ function renderTabs() {
     const st = D.state, h = D.team.home, a = D.team.away;
     b.innerHTML += `<table style="margin-top:10px"><tr><th></th><th>${ab('away')}</th><th>${ab('home')}</th></tr>${[['FG', t => `${t.fgm}-${t.fga} (${pct(t.fgm, t.fga)})`], ['3PT', t => `${t.p3m}-${t.p3a}`], ['FT', t => `${t.ftm}-${t.fta}`], ['Rebounds', t => `${t.reb} (${t.oreb} off)`], ['Turnovers', t => t.to], ['Pts off TO', t => t.offTO], ['2nd chance', t => t.second], ['Bench', t => t.bench]].map(([l, f]) => `<tr><td>${l}</td><td>${f(a)}</td><td>${f(h)}</td></tr>`).join('')}</table>`;
   } else if (tab === 'home' || tab === 'away') b.innerHTML = boxHTML(tab);
-  else if (tab === 'team') b.innerHTML = `<table><tr><th></th><th>${ab('away')}</th><th>${ab('home')}</th></tr>${D.teamRows.map(r => `<tr><td>${esc(r.stat)}</td><td>${esc(r.away)}</td><td>${esc(r.home)}</td></tr>`).join('')}</table>`;
+  else if (tab === 'team') {
+    // Game totals, one quarter, or every quarter side by side for one team
+    const PER = D.teamRowsPer || [];
+    if (tView !== 'game' && tView !== 'byq' && !PER.find(x => String(x.per) === tView)) tView = 'game';
+    const btn = (on, js, l) => `<button class="btn${on ? ' on' : ''}" style="padding:6px 12px;font-size:13px" onclick="${js}">${esc(l)}</button>`;
+    const seg = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${[['game', 'Game'], ...PER.map(x => [String(x.per), x.label + (x.current ? ' (now)' : '')]), ['byq', 'By quarter']].map(([v, l]) => btn(tView === v, `tView='${v}';renderTabs()`, l)).join('')}</div>`;
+    if (tView === 'byq') {
+      const s_ = tSide;
+      b.innerHTML = seg + `<div style="display:flex;gap:6px;margin-bottom:8px">${['away', 'home'].map(x => btn(s_ === x, `tSide='${x}';renderTabs()`, ab(x))).join('')}</div>` +
+        `<table><tr><th></th>${PER.map(x => `<th>${esc(x.label)}</th>`).join('')}<th>Game</th></tr>${D.teamRows.map((r, i) => `<tr><td>${esc(r.stat)}</td>${PER.map(x => `<td>${esc(x.rows[i][s_])}</td>`).join('')}<td><b>${esc(r[s_])}</b></td></tr>`).join('')}</table>`;
+    } else {
+      const rows = tView === 'game' ? D.teamRows : PER.find(x => String(x.per) === tView).rows;
+      b.innerHTML = seg + `<table><tr><th></th><th>${ab('away')}</th><th>${ab('home')}</th></tr>${rows.map(r => `<tr><td>${esc(r.stat)}</td><td>${esc(r.away)}</td><td>${esc(r.home)}</td></tr>`).join('')}</table>`;
+    }
+  }
   else if (tab === 'line') {
     const np = D.game.config.periods || 4, n = D.team.home.per.length;
     b.innerHTML = `<table><tr><th></th>${Array.from({ length: n }, (_, k) => `<th>${k < np ? k + 1 : 'OT' + (k - np + 1 > 1 ? k - np + 1 : '')}</th>`).join('')}<th>T</th></tr>${['away', 'home'].map(s => `<tr><td>${ab(s)}</td>${D.team[s].per.map(v => `<td>${v}</td>`).join('')}<td><b>${D.state.score[s]}</b></td></tr>`).join('')}</table>
@@ -446,10 +462,14 @@ function dashHTML() {
   // team comparison + possession
   const pctN = (m, a) => a ? m / a : 0;
   const bar = (v, tot, s, left) => `<div class="bar ${left ? 'left' : ''}"><i style="width:${tot ? Math.round(100 * v / tot) : 0}%;background:${col(s)};filter:brightness(1.5)"></i></div>`;
-  const row = ([l, f, n]) => { const a = n(tm.away), h = n(tm.home), tot = Math.max(a + h, 0); return `<div class="cr"><div class="v">${esc(f(tm.away))}</div>${bar(a, tot, A, true)}<div class="l">${l}</div>${bar(h, tot, H)}<div class="v r">${esc(f(tm.home))}</div></div>`; };
+  // the comparison can show the game or one quarter (Game · 1st · 2nd …)
+  const PERQ = D.teamRowsPer || []; if (dView !== 'game' && !PERQ.find(x => String(x.per) === dView)) dView = 'game';
+  const tq = dView === 'game' ? tm : (PERQ.find(x => String(x.per) === dView).team || tm);
+  const row = ([l, f, n]) => { const a = n(tq.away), h = n(tq.home), tot = Math.max(a + h, 0); return `<div class="cr"><div class="v">${esc(f(tq.away))}</div>${bar(a, tot, A, true)}<div class="l">${l}</div>${bar(h, tot, H)}<div class="v r">${esc(f(tq.home))}</div></div>`; };
   const CMP = [['FG', t => `${t.fgm}-${t.fga} ${pct(t.fgm, t.fga)}`, t => pctN(t.fgm, t.fga)], ['3PT', t => `${t.p3m}-${t.p3a}`, t => t.p3m], ['FT', t => `${t.ftm}-${t.fta}`, t => t.ftm], ['Rebounds', t => `${t.reb} (${t.oreb})`, t => t.reb], ['Assists', t => t.ast, t => t.ast], ['Steals', t => t.stl, t => t.stl], ['Blocks', t => t.blk, t => t.blk], ['Turnovers', t => t.to, t => t.to], ['Pts off TO', t => t.offTO, t => t.offTO], ['2nd chance', t => t.second, t => t.second], ['Paint', t => t.paint, t => t.paint], ['Bench', t => t.bench, t => t.bench], ['Fouls', t => t.pf, t => t.pf]];
   const POSS = [['Time of poss', t => t.top ? mm(t.top) : '—', t => t.top], ['Possessions', t => t.poss, t => t.poss], ['Pts / poss', t => t.poss ? (t.pts / t.poss).toFixed(2) : '—', t => t.poss ? t.pts / t.poss : 0], ['Avg length', t => t.poss && t.top ? Math.round(t.top / t.poss) + 's' : '—', t => t.poss ? t.top / t.poss : 0]];
-  const cmp = `<div class="dc cmpc"><h5><span>Team comparison</span><span>${ab(A)} · ${ab(H)}</span></h5>${CMP.map(row).join('')}<div class="csep">Possession</div>${POSS.map(row).join('')}</div>`;
+  const qbtn = (v, l) => `<button class="qv${dView === v ? ' on' : ''}" onclick="dView='${v}';render()">${esc(l)}</button>`;
+  const cmp = `<div class="dc cmpc"><h5><span>Team comparison</span><span>${ab(A)} · ${ab(H)}</span></h5>${PERQ.length > 1 ? `<div class="qvs">${qbtn('game', 'Game')}${PERQ.map(x => qbtn(String(x.per), x.label)).join('')}</div>` : ''}${CMP.map(row).join('')}<div class="csep">Possession</div>${POSS.map(row).join('')}</div>`;
   // summary, leaders, foul trouble, last scores
   const CATS = [['pts', 'PTS'], ['reb', 'REB'], ['ast', 'AST'], ['stl', 'STL'], ['blk', 'BLK'], ['p3m', '3PM']];
   const lc = (s, c) => { const id = L[`${s}_${c}_id`]; return id ? `<td class="nmc" onclick="openPlayer('${s}','${esc(id)}')">#${esc(dn(id))} ${esc(last(s, id))}</td><td class="v">${esc(L[`${s}_${c}_value`])}</td>` : '<td class="nmc" style="color:var(--mute)">—</td><td class="v"></td>'; };

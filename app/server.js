@@ -307,7 +307,7 @@ function teamByPeriod() {
     for (const x of sc) { const df = x.home - x.away; mh = Math.max(mh, df); ma = Math.max(ma, -df); run = run.side === x.side ? { side: x.side, pts: run.pts + x.pts } : { side: x.side, pts: x.pts }; lr[x.side] = Math.max(lr[x.side], run.pts); }
     team.home.largestLead = mh; team.away.largestLead = ma; team.home.longestRun = lr.home; team.away.longestRun = lr.away;
     const label = k <= np ? (np === 2 ? ['1st half', '2nd half'][k - 1] : ['1st', '2nd', '3rd', '4th'][k - 1] || k + 'th') : (k === np + 1 ? 'OT' : 'OT' + (k - np));
-    data.push({ per: k, label, current: k > ends.length && !R.state.final, rows: TEAM_ROWS.map(([lb, f]) => ({ stat: lb, home: f(team.home), away: f(team.away) })) });
+    data.push({ per: k, label, current: k > ends.length && !R.state.final, team, rows: TEAM_ROWS.map(([lb, f]) => ({ stat: lb, home: f(team.home), away: f(team.away) })) });
     prev = cur;
   }
   perMemo = { R, data };
@@ -555,6 +555,7 @@ function fanData() {
     // the clock: while running, the moment it reaches 0:00 (server time); the page ticks it down itself
     clock: c.running ? { running: true, endsAt: Math.round(c.at + c.left * 1000) } : { running: false, left: c.left },
     teamStats: TEAM_ROWS.map(([label, f]) => [label, f(R.team.away), f(R.team.home)]),
+    teamStatsPer: teamByPeriod().map(q => ({ per: q.per, label: q.label, current: q.current, rows: q.rows.map(r => [r.stat, r.away, r.home]) })),
     plays,
   };
   const body = JSON.stringify(data);
@@ -787,6 +788,7 @@ function printData() {
     perNames: Array.from({ length: n }, (_, k) => k < np ? String(k + 1) : (k === np ? 'OT' : 'OT' + (k - np + 1))),
     date: game.created || '', printed: new Date().toISOString(),
     teamRows: TEAM_ROWS.map(([label, f]) => [label, f(R.team.away), f(R.team.home)]),
+    teamRowsPer: teamByPeriod().map(q => ({ per: q.per, label: q.label, current: q.current, rows: q.rows.map(r => [r.stat, r.away, r.home]) })),
     leadChanges: R.summary.leadChanges, ties: R.summary.ties,
   };
 }

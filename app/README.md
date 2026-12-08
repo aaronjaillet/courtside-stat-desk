@@ -91,6 +91,8 @@ Each computer keeps its finished games in **Desktop › Courtside Stat Desk › 
 
 The **Team** stats tab has **Game** (totals), one button per quarter (and overtime; the quarter being played is marked *now*) for both teams side by side, and **By quarter**: one team's stats with a column for each quarter plus the game total. Largest lead and longest run are counted inside each quarter.
 
+The same by-quarter stats are on the **printable box score** (a *Team stats by quarter* section with a column per quarter plus the game, one table per team), the **booth** (the Team comparison card on the main screen has *Game · 1st · 2nd …* buttons, and the Team stats tab has the same buttons as the stats app), and the **fan page** (Team stats tab, *Game* or one quarter).
+
 ## Season and last-game graphics
 
 Every game archived with **Start new game** feeds season stats. A season is a school year (August through July), and only games played **before tonight** count, so the numbers don't move while you enter stats. In **Setup › Past games**, untick a game (a scrimmage, say) to leave it out. Players are matched by jersey number and name (or number alone when a name is missing); teams by abbreviation, so keep each team's abbreviation the same all season.

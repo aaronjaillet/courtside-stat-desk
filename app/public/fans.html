@@ -126,10 +126,17 @@ function renderBox() {
   const line = s => `<tr><td><b>${esc(D[s].abbr)}</b></td>${D[s].per.map(v => `<td>${v === '' ? '' : v}</td>`).join('')}<td class="pts">${D[s].score}</td></tr>`;
   $('#ls').innerHTML = `<table><thead><tr><th></th>${head}<th>T</th></tr></thead><tbody>${line('away')}${line('home')}</tbody></table>`;
 }
+let tView = 'game';
 function renderTeam() {
-  $('#team').innerHTML = `<div class="cmp hd"><div>${esc(D.away.abbr)}</div><div></div><div class="v r">${esc(D.home.abbr)}</div></div>` +
-    D.teamStats.map(([l, a, h]) => `<div class="cmp"><div class="v">${esc(a)}</div><div class="l">${esc(l)}</div><div class="v r">${esc(h)}</div></div>`).join('');
+  // Game totals or one quarter (both teams side by side)
+  const PER = D.teamStatsPer || [];
+  if (tView !== 'game' && !PER.find(x => String(x.per) === tView)) tView = 'game';
+  const rows = tView === 'game' ? D.teamStats : PER.find(x => String(x.per) === tView).rows;
+  const seg = PER.length ? `<div class="seg" style="flex-wrap:wrap">${[['game', 'Game'], ...PER.map(x => [String(x.per), x.label + (x.current ? ' (now)' : '')])].map(([v, l]) => `<button data-tv="${v}" class="${tView === v ? 'on' : ''}" style="flex:1 0 auto">${esc(l)}</button>`).join('')}</div>` : '';
+  $('#team').innerHTML = seg + `<div class="cmp hd"><div>${esc(D.away.abbr)}</div><div></div><div class="v r">${esc(D.home.abbr)}</div></div>` +
+    rows.map(([l, a, h]) => `<div class="cmp"><div class="v">${esc(a)}</div><div class="l">${esc(l)}</div><div class="v r">${esc(h)}</div></div>`).join('');
 }
+document.addEventListener('click', e => { const b = e.target.closest('[data-tv]'); if (!b) return; tView = b.dataset.tv; renderTeam(); });
 function perLabel(n) {
   const np = D.periods - D.perNames.filter(x => /^OT/.test(x)).length;
   if (n > np) return D.perNames[n - 1] === 'OT' ? 'Overtime' : (D.perNames[n - 1] || 'OT').replace('OT', 'Overtime ');

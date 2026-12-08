@@ -46,6 +46,8 @@ tr.pct td{color:#555;border-bottom:0;font-size:10px;padding-top:0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .ts td{padding:2.5px 4px}
 .ts td:nth-child(2),.ts td:nth-child(3){width:60px}
+.byqs{break-inside:avoid;page-break-inside:avoid}
+.ts.byq td,.ts.byq th{padding:2px 3px;font-size:9.5px}.ts.byq td:nth-child(n){width:auto}
 .note{color:#555;font-size:9.5px;margin-top:4px}
 .foot{margin-top:12px;color:#777;font-size:9px;display:flex;justify-content:space-between;border-top:1px solid #ccc;padding-top:5px}
 .team{break-inside:avoid}
@@ -89,6 +91,8 @@ function render(D) {
     <div class="note">* starter · OR/DR offensive/defensive rebounds · +/− point differential while on the floor</div>
     <div class="team"><h2>Team stats</h2><div class="two">${ts(D.teamRows.slice(0, half))}${ts(D.teamRows.slice(half))}</div>
     <div class="note">Lead changes: ${D.leadChanges} · Ties: ${D.ties}</div></div>
+    ${(D.teamRowsPer || []).length > 1 ? `<section class="byqs"><h2>Team stats by quarter</h2><div class="two">${['away', 'home'].map((s, k) => `<div class="team"><h3 style="font:600 11.5px Oswald,Arial;text-transform:uppercase;letter-spacing:.06em;margin:4px 0 3px;display:flex;gap:6px;align-items:center"><i style="width:10px;height:10px;border-radius:2px;display:inline-block;background:${esc(D[s].color)}"></i>${esc(D[s].name)}</h3>
+      <table class="ts byq"><thead><tr><th class="l"></th>${D.teamRowsPer.map(q => `<th>${esc(q.label)}</th>`).join('')}<th>Game</th></tr></thead><tbody>${D.teamRows.map((r, i) => `<tr><td class="l">${esc(r[0])}</td>${D.teamRowsPer.map(q => `<td>${esc(q.rows[i][k + 1])}</td>`).join('')}<td style="font-weight:700">${esc(r[k + 1])}</td></tr>`).join('')}</tbody></table></div>`).join('')}</div></section>` : ''}
     <div class="foot"><span>${esc(D.away.name)} ${D.away.score}, ${esc(D.home.name)} ${D.home.score}${D.final ? '' : ' · in progress'}</span><span>Courtside Stat Desk · printed ${esc(new Date(D.printed).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</span></div>`;
   const d = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   document.title = `${D.away.abbr} ${D.away.score} at ${D.home.abbr} ${D.home.score} Box Score ${d}`; // the PDF's file name
