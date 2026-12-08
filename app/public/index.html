@@ -377,7 +377,18 @@ let outbox = []; try { outbox = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '
 const saveOutbox = () => { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(outbox)); } catch {} };
 async function apiTry(path, method, body) { try { return await Promise.race([api(path, method, body), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 7000))]); } catch { return null; } }
 const newCid = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-function post(play) { play.cid = play.cid || newCid(); outbox.push({ m: 'POST', path: '/api/play', body: { play } }); saveOutbox(); flushOutbox(); return play.cid; }
+// every play is stamped with the game clock at the moment it's tapped (not when it reaches the Courtside computer),
+// and a rebound entered right after a miss gets the miss's time: the ball came off the rim then, however long the tap took
+let lastPosted = null;
+function post(play) {
+  play.cid = play.cid || newCid();
+  if (play.clock === undefined || play.clock === null || play.clock === '') {
+    const miss = lastPosted && (lastPosted.type === 'shot' || lastPosted.type === 'ft') && !lastPosted.made && lastPosted.per === (D && D.state.per);
+    play.clock = play.type === 'reb' && miss ? lastPosted.clock : (D && D.clock ? Math.round(liveLeft() * 10) / 10 : undefined);
+  }
+  if (play.type !== 'endp') lastPosted = Object.assign({}, play, { per: D && D.state.per });
+  outbox.push({ m: 'POST', path: '/api/play', body: { play } }); saveOutbox(); flushOutbox(); return play.cid;
+}
 function patch(cid, fields) { outbox.push({ m: 'PATCH', path: '/api/play/' + cid, body: { play: fields } }); saveOutbox(); flushOutbox(); }
 let flushing = false;
 async function flushOutbox() {
