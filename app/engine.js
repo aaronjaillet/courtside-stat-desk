@@ -291,8 +291,11 @@ function replay(game, opts = {}) {
       case 'tip': { st.poss = null; setPoss(s, 'tip'); st.arrow = o; desc = `${(T[s].abbr || s).toUpperCase()} wins the tip · arrow to ${(T[o].abbr || o).toUpperCase()}`; break; }
       case 'held': {
         const to = p.side === 'home' || p.side === 'away' ? (p.byArrow === false ? s : (st.arrow || s)) : (st.arrow || st.poss || 'home');
-        setPoss(to, 'jump'); st.arrow = other(to); lastMiss = null;
-        desc = `Held ball · ${(T[to].abbr || to).toUpperCase()} ball by the arrow · arrow to ${(T[st.arrow].abbr || st.arrow).toUpperCase()}`;
+        // a held ball on a rebound: the team that gets the ball is credited with a team rebound (stat rule)
+        let rb = '';
+        if (lastMiss) { const kind = lastMiss === to ? 'off' : 'def', tm = team[to]; tm.reb++; tm.treb++; tm[kind === 'off' ? 'oreb' : 'dreb']++; rb = ` · ${(T[to].abbr || to).toUpperCase()} team ${kind === 'off' ? 'offensive' : 'defensive'} rebound`; }
+        setPoss(to, 'jump'); if (rb && lastMiss === to) origin[to].second = true; st.arrow = other(to); lastMiss = null;
+        desc = `Held ball · ${(T[to].abbr || to).toUpperCase()} ball by the arrow · arrow to ${(T[st.arrow].abbr || st.arrow).toUpperCase()}${rb}`;
         break;
       }
       case 'endp': {
