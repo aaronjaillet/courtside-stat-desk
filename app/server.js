@@ -523,7 +523,7 @@ function payload() {
     state: R.state, team: R.team, players: R.players, log: R.log, scoring: R.scoring, shots: R.shots, summary: R.summary,
     featured: featuredData(), scorebug: scorebug(), leaders: leadersRow(), lastTouch: R.lastTouch, lastFeatured: R.lastFeatured, clock: clockInfo(),
     talking: talkingPoints(), outputDir: OUT, launcher: LAUNCHER, version: { current: VERSION, latest: latestVersion, updatedFrom }, addresses: addresses(),
-    arcs: E.ARCS, photos: photosMap(), logos: { home: logoFor('home').url, away: logoFor('away').url },
+    arcs: E.ARCS, photos: photosMap(), logos: { home: logoFor('home').url, away: logoFor('away').url }, logoFiles: assetIndex.logos,
     fanLink: Object.assign({}, fan.status, { port: FAN_PORT }), season: seasonBoth(), teamRows: TEAM_ROWS.map(([label, f]) => ({ stat: label, home: f(R.team.home), away: f(R.team.away) })), teamRowsPer: teamByPeriod(),
   };
 }

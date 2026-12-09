@@ -924,12 +924,18 @@ if (isHost) { const ask = () => fetch('/api/checkupdate').catch(() => {}); setTi
 let LIB = { teams: [] };
 const rosterText = roster => (roster || []).map(r => { const a = [r.num, r.name, r.pos || '', r.yr || '', r.ht || '', (r.note || '').replace(/[\t\n]/g, ' ')]; while (a.length > 2 && !a[a.length - 1]) a.pop(); return a.join(', '); }).join('\n');
 function setLogoField(inp, url) { const d = /^data:/i.test(url || ''); inp.value = d ? '' : (url || ''); inp.dataset.logo = d ? url : ''; inp.placeholder = d ? 'Logo saved with this team (press Get logo or Save setup)' : 'https://…/logo.png'; }
+function logoPreview(side) {
+  const img = $('#' + side + 'LogoImg'); if (!img) return;
+  const f = (D.logoFiles || {})[($('#' + side + 'Abbr').value || '').trim().toUpperCase()];
+  if (f) { img.src = '/assets/logos/' + encodeURIComponent(f) + '?t=' + Date.now(); img.style.visibility = ''; } else { img.removeAttribute('src'); img.style.visibility = 'hidden'; }
+}
 const logoField = side => { const i = $('#' + side + 'Logo'); return i.value.trim() || i.dataset.logo || ''; };
 function fillTeam(side, t) {
   $('#' + side + 'Name').value = t.name || ''; $('#' + side + 'Abbr').value = t.abbr || ''; $('#' + side + 'Short').value = t.short || '';
   $('#' + side + 'Color').value = t.color || '#444444'; $('#' + side + 'Color2').value = t.color2 || '#d3202f'; setLogoField($('#' + side + 'Logo'), t.logoUrl);
   $('#' + side + 'Roster').value = rosterText(t.roster);
   $('#' + side + 'Label').value = t.label || '';
+  logoPreview(side);
 }
 function formTeam(side) { return { name: $('#' + side + 'Name').value.trim(), abbr: $('#' + side + 'Abbr').value.trim().toUpperCase(), short: $('#' + side + 'Short').value.trim().toUpperCase(), color: $('#' + side + 'Color').value, color2: $('#' + side + 'Color2').value, logoUrl: logoField(side), roster: parseRoster($('#' + side + 'Roster').value) }; }
 function libSelect(side) {
@@ -945,14 +951,14 @@ function teamForm(side) {
       el('button', { onclick: async () => { const tm = Object.assign(formTeam(side), { label: $('#' + side + 'Label').value.trim() || $('#' + side + 'Name').value.trim(), squad: $('#cfgSquad') ? $('#cfgSquad').value : '' }); const r = await api('/api/library/save', 'POST', { team: tm }); LIB.teams = r.teams; refreshLibSelects(); toast(`Saved "${tm.label}" to the team library`); } }, 'Save to library')),
     el('div', { class: 'row' },
       el('label', { class: 'f', style: 'flex:2' }, 'Name', el('input', { id: side + 'Name', value: t.name || '' })),
-      el('label', { class: 'f', style: 'flex:1' }, 'Abbrev.', el('input', { id: side + 'Abbr', value: t.abbr || '', maxlength: 6 })),
+      el('label', { class: 'f', style: 'flex:1' }, 'Abbrev.', el('input', { id: side + 'Abbr', value: t.abbr || '', maxlength: 6, oninput: () => logoPreview(side) })),
       el('label', { class: 'f', style: 'flex:1.2' }, 'Scorebug name', el('input', { id: side + 'Short', value: t.short || '', placeholder: 'VESTAVIA', maxlength: 12 })),
       el('label', { class: 'f' }, 'Color', el('input', { id: side + 'Color', type: 'color', value: t.color || '#444444', style: 'width:54px;padding:2px' })),
       el('label', { class: 'f' }, 'Stripe', el('input', { id: side + 'Color2', type: 'color', value: t.color2 || '#d3202f', style: 'width:54px;padding:2px' }))),
     el('div', { class: 'row', style: 'align-items:flex-end;margin-bottom:6px' },
       el('label', { class: 'f', style: 'flex:1;margin:0' }, 'Logo web address (optional: downloaded into your logos folder)', (() => { const i = el('input', { id: side + 'Logo' }); setLogoField(i, t.logoUrl); return i; })()),
-      D.logos[side] ? el('img', { src: D.logos[side] + '?t=' + Date.now(), style: 'height:38px;width:38px;object-fit:contain;background:#0b0f19;border-radius:6px' }) : null,
-      el('button', { onclick: async () => { const r = await api('/api/logo/fetch', 'POST', { abbr: $('#' + side + 'Abbr').value.trim(), url: logoField(side) }); toast(r.ok ? `Logo saved as ${r.file}` : r.error); if (r.ok) setTimeout(openSetupKeep, 500); } }, 'Get logo')),
+      el('img', { id: side + 'LogoImg', alt: '', title: 'The logo saved for this abbreviation', style: 'height:38px;width:38px;object-fit:contain;background:#0b0f19;border-radius:6px' }),
+      el('button', { onclick: async () => { const r = await api('/api/logo/fetch', 'POST', { abbr: $('#' + side + 'Abbr').value.trim(), url: logoField(side) }); toast(r.ok ? `Logo saved as ${r.file}` : r.error); if (r.ok) { D.logoFiles = Object.assign({}, D.logoFiles, { [$('#' + side + 'Abbr').value.trim().toUpperCase()]: r.file }); logoPreview(side); } } }, 'Get logo')),
     el('label', { class: 'f' }, 'Roster: paste it from MaxPreps, a school site or a spreadsheet (any column order), or type one per line: number, name, position, year, height, booth note',
       el('textarea', { id: side + 'Roster', rows: 13, onpaste: e => rosterPasted(side, e), oninput: () => rosterInfo(side) }, rosterText(t.roster))),
     el('div', { id: side + 'RosterInfo', class: 'rinfo' }, `${(t.roster || []).length} players`));
@@ -1072,6 +1078,7 @@ async function openSetup() {
   $('#cfgLevel').value = c.level || 'hs'; $('#cfgArc').value = c.arc || 'hs';
   $('#cfgPeriods').value = String(c.periods || 4); $('#cfgLen').value = c.plen; $('#cfgOT').value = c.otlen; $('#cfgTO').value = c.toTotal; $('#cfgFoul').value = c.foulRule; $('#cfgOut').value = c.foulOut; $('#cfgStop').value = c.autoStop === false ? '0' : '1'; $('#cfgOurs').value = c.ourTeam || 'home'; $('#cfgSquad').value = ['girls', 'boys'].includes(c.squad) ? c.squad : ''; $('#cfgBug').value = c.bugHide || 'any'; $('#cfgL3').value = ['pop', 'separate'].includes(c.l3Style) ? c.l3Style : 'stack';
   $('#setupInfo').innerHTML = `Data files folder: <b>${esc(D.outputDir)}</b><br>Open the entry app on another device at: ${D.addresses.map(a => `<b>${esc(a)}</b>`).join(' · ')}`;
+  logoPreview('home'); logoPreview('away');
   $('#setup').classList.add('show');
 }
 async function saveSetup() {
