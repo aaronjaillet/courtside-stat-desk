@@ -165,6 +165,7 @@ async function poll() {
   try {
     const r = await fetch('/fans.json', { headers: etag ? { 'If-None-Match': etag } : {}, cache: 'no-cache' });
     const now = Number(r.headers.get('X-Now')); if (now) offset = now - Date.now();
+    if (r.status === 410) { location.reload(); return; }
     if (r.status === 200) { etag = r.headers.get('ETag') || ''; D = await r.json(); render(); }
     if (r.ok || r.status === 304) lastOk = Date.now();
   } catch {}
