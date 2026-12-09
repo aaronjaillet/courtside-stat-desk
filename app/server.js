@@ -553,6 +553,7 @@ function fanData() {
     .map(l => ({ per: l.per, clock: l.clock, side: l.side || '', desc: l.desc, home: l.home, away: l.away, sc: l.scored ? 1 : 0 }));
   const data = {
     home: team('home'), away: team('away'),
+    started: game.plays.length > 0, startAt: Number(game.config.startAt) || null, startDay: startText(true).split(' · ')[0] || '', startTime: startText(false),
     period: s.final ? 'FINAL' : s.perText, perNum: s.per, final: !!s.final, info: infoText(), periods: Math.max(game.config.periods || 4, s.per),
     perNames: Array.from({ length: Math.max(game.config.periods || 4, s.per) }, (_, k) => k < (game.config.periods || 4) ? String(k + 1) : (k === (game.config.periods || 4) ? 'OT' : 'OT' + (k - (game.config.periods || 4) + 1))),
     toTotal: game.config.toTotal,
@@ -825,8 +826,33 @@ function prevFinal() {
   prevFinalCache = { at: now, val: best };
   return best;
 }
+// Which game the fan link shows:
+//   live    the current game (it has started, or its pregame window has opened: 4 hours before its date & time)
+//   prev    the game that just ended (final within 24 hours), until the next game's pregame window opens
+//   upcoming  nothing to show yet: a "No game right now · Next game …" page
+// With no date & time set for the next game, the last final stays until the first play (then live).
+const PREGAME_MS = 4 * 3600 * 1000;
+let lastFanMode = '';
+function fanModeNow() {
+  if (game.plays.length) return 'live';
+  const st = Number(game.config.startAt) || 0;
+  if (st && Date.now() >= st - PREGAME_MS) return 'live';
+  if (prevFinal()) return 'prev';
+  return st ? 'upcoming' : 'live';
+}
+function fanMode() { const m = fanModeNow(); if (m !== lastFanMode) { lastFanMode = m; fanCache = null; } return m; }
+const escHtml = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function startText(withDay) {
+  const st = Number(game.config.startAt) || 0; if (!st) return '';
+  const o = { timeZone: game.config.startTz || undefined };
+  try {
+    const day = new Date(st).toLocaleDateString('en-US', Object.assign({ weekday: 'short', month: 'short', day: 'numeric' }, o));
+    const time = new Date(st).toLocaleTimeString('en-US', Object.assign({ hour: 'numeric', minute: '2-digit' }, o));
+    return withDay ? day + ' · ' + time : time;
+  } catch { return new Date(st).toString(); }
+}
 // run fn as the game fans should see: the current game, or the one that just ended (see prevFinal)
-function asFanGame(fn) { const pf = prevFinal(); return pf ? withGame(Object.assign({}, pf.g, { ui: Object.assign({}, pf.g.ui) }), () => { game.ui.finalAt = pf.finalAt; return fn(); }) : fn(); }
+function asFanGame(fn) { const pf = fanMode() === 'prev' ? prevFinal() : null; return pf ? withGame(Object.assign({}, pf.g, { ui: Object.assign({}, pf.g.ui) }), () => { game.ui.finalAt = pf.finalAt; return fn(); }) : fn(); }
 function sendFanData(req, res) {
   const f = asFanGame(fanData);
   const h = { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', ETag: f.etag, 'X-Now': String(Date.now()), 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'X-Now, ETag' };
@@ -834,12 +860,19 @@ function sendFanData(req, res) {
   res.writeHead(200, h); res.end(f.body);
 }
 // a small summary for the games home page (one link that lists every game): who's playing, score, period, clock
-function sendFanSummary(res) { return asFanGame(() => sendFanSummaryNow(res)); }
+function sendFanSummary(res) {
+  if (fanMode() === 'upcoming') {
+    const T = game.teams, side = k => ({ name: T[k].name, abbr: T[k].abbr, color: T[k].color || '#333', score: 0, logo: logoFor(k).url ? '/logo/' + k + '?v=' + encodeURIComponent(path.basename(logoFor(k).file)) : '' });
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
+    return res.end(JSON.stringify({ app: 'courtside', sport: 'basketball', squad: currentSquad(), upcoming: true, started: false, final: false, startAt: Number(game.config.startAt), startText: startText(true), away: side('away'), home: side('home') }));
+  }
+  return asFanGame(() => sendFanSummaryNow(res));
+}
 function sendFanSummaryNow(res) {
   const s = R.state, T = game.teams, c = game.ui.clock;
   const side = k => ({ name: T[k].name, abbr: T[k].abbr, color: T[k].color || '#333', score: s.score[k], logo: logoFor(k).url ? '/logo/' + k + '?v=' + encodeURIComponent(path.basename(logoFor(k).file)) : '' });
   const left = c.running ? Math.max(0, (c.at + c.left * 1000 - Date.now()) / 1000) : c.left;
-  const out = { app: 'courtside', sport: 'basketball', squad: currentSquad(), started: game.plays.length > 0, final: !!s.final, finalAt: s.final ? game.ui.finalAt || null : null, period: s.final ? 'Final' : s.perText,
+  const out = { app: 'courtside', sport: 'basketball', squad: currentSquad(), startAt: Number(game.config.startAt) || null, startText: startText(true), started: game.plays.length > 0, final: !!s.final, finalAt: s.final ? game.ui.finalAt || null : null, period: s.final ? 'Final' : s.perText,
     clock: { left: Math.round(left * 10) / 10, running: !!c.running && !s.final }, away: side('away'), home: side('home') };
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
   res.end(JSON.stringify(out));
@@ -863,6 +896,14 @@ const fanServer = http.createServer((req, res) => {
   try {
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (fanMode() === 'upcoming') {
+      if (p === '/fans.json') { res.writeHead(410, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' }); return res.end('{"gone":true}'); }
+      if (p === '/' || p === '/fans') {
+        const T = game.teams, next = `<p class="next">Next game: <b>${escHtml(T.away.name)} at ${escHtml(T.home.name)}</b><br>${escHtml(startText(true))}</p>`;
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex' });
+        return res.end(NO_GAME_PAGE.replace('<p>Check back at game time.</p>', '<p>Check back at game time.</p>' + next).replace('</style>', '.next{margin-top:16px;color:#eef2f8;line-height:1.5}.next b{color:#fff}</style>'));
+      }
+    }
     if (fanExpired()) {
       // the game ended more than a day ago: the box score comes down until the next game starts
       if (p === '/fans.json' || p === '/summary.json') { res.writeHead(410, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' }); return res.end('{"gone":true}'); }
@@ -1269,6 +1310,7 @@ const server = http.createServer(async (req, res) => {
       game = defaultGame();
       if (keepTeams) game.teams = keepTeams;
       game.config = Object.assign(game.config, keepCfg, b.config || {});
+      if (!(b.config && 'startAt' in b.config)) game.config.startAt = null; // the date and time belong to one game
       clockSet(game.config.plen * 60, false);
       nextId = 1;
       changed('new game');

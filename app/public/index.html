@@ -311,6 +311,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
     <label class="f">Scorebug during graphics<select id="cfgBug"><option value="any">Hide for lower thirds and boards</option><option value="board">Hide for full-screen boards only</option><option value="never">Always show</option></select></label>
     <label class="f">Lower thirds<select id="cfgL3"><option value="stack">Scorebug stacks in the top right, lower third takes its spot</option><option value="pop">Pop out of the scorebug (scorebug stays on)</option><option value="separate">Separate, above the scorebug</option></select></label>
     <div class="f">Access PIN for iPads and other devices<span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input id="cfgPin" type="password" inputmode="numeric" maxlength="8" placeholder="4–8 digits" autocomplete="new-password" aria-label="New access PIN" style="width:130px"><button type="button" id="pinSet">Set PIN</button><button type="button" id="pinOff">Remove PIN</button></span><small id="pinNote" style="display:block;opacity:.8;margin-top:4px"></small></div>
+    <label class="f">Game date &amp; time (the fan link shows this game's pregame 4 hours before)<input type="datetime-local" id="cfgStart"></label>
     <label class="f">Teams are<select id="cfgSquad"><option value="">Not set</option><option value="girls">Girls</option><option value="boys">Boys</option></select></label>
     <label class="f">Your team<select id="cfgOurs"><option value="home">Home</option><option value="away">Away</option></select></label>
   </div>
@@ -1076,15 +1077,17 @@ async function openSetup() {
   $('#setHome').append(teamForm('home')); $('#setAway').append(teamForm('away'));
   const c = D.game.config;
   $('#cfgLevel').value = c.level || 'hs'; $('#cfgArc').value = c.arc || 'hs';
-  $('#cfgPeriods').value = String(c.periods || 4); $('#cfgLen').value = c.plen; $('#cfgOT').value = c.otlen; $('#cfgTO').value = c.toTotal; $('#cfgFoul').value = c.foulRule; $('#cfgOut').value = c.foulOut; $('#cfgStop').value = c.autoStop === false ? '0' : '1'; $('#cfgOurs').value = c.ourTeam || 'home'; $('#cfgSquad').value = ['girls', 'boys'].includes(c.squad) ? c.squad : ''; $('#cfgBug').value = c.bugHide || 'any'; $('#cfgL3').value = ['pop', 'separate'].includes(c.l3Style) ? c.l3Style : 'stack';
+  $('#cfgPeriods').value = String(c.periods || 4); $('#cfgLen').value = c.plen; $('#cfgOT').value = c.otlen; $('#cfgTO').value = c.toTotal; $('#cfgFoul').value = c.foulRule; $('#cfgOut').value = c.foulOut; $('#cfgStop').value = c.autoStop === false ? '0' : '1'; $('#cfgOurs').value = c.ourTeam || 'home'; $('#cfgSquad').value = ['girls', 'boys'].includes(c.squad) ? c.squad : ''; $('#cfgStart').value = c.startAt ? localDT(c.startAt) : ''; $('#cfgBug').value = c.bugHide || 'any'; $('#cfgL3').value = ['pop', 'separate'].includes(c.l3Style) ? c.l3Style : 'stack';
   $('#setupInfo').innerHTML = `Data files folder: <b>${esc(D.outputDir)}</b><br>Open the entry app on another device at: ${D.addresses.map(a => `<b>${esc(a)}</b>`).join(' · ')}`;
   logoPreview('home'); logoPreview('away');
   $('#setup').classList.add('show');
 }
+// a time (ms) as the value a datetime-local box takes, in this computer's time zone
+function localDT(ms) { const d = new Date(ms); const z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; }
 async function saveSetup() {
   const teams = {};
   for (const s of ['home', 'away']) teams[s] = Object.assign(formTeam(s), { label: $('#' + s + 'Label').value.trim() });
-  const r = await api('/api/setup', 'POST', { teams, config: { level: $('#cfgLevel').value, arc: $('#cfgArc').value, periods: Number($('#cfgPeriods').value), plen: Number($('#cfgLen').value) || 8, otlen: Number($('#cfgOT').value) || 4, toTotal: Number($('#cfgTO').value) || 5, foulRule: $('#cfgFoul').value, foulOut: Number($('#cfgOut').value) || 5, autoStop: $('#cfgStop').value === '1', ourTeam: $('#cfgOurs').value, squad: $('#cfgSquad').value, bugHide: $('#cfgBug').value, l3Style: $('#cfgL3').value } });
+  const r = await api('/api/setup', 'POST', { teams, config: { level: $('#cfgLevel').value, arc: $('#cfgArc').value, periods: Number($('#cfgPeriods').value), plen: Number($('#cfgLen').value) || 8, otlen: Number($('#cfgOT').value) || 4, toTotal: Number($('#cfgTO').value) || 5, foulRule: $('#cfgFoul').value, foulOut: Number($('#cfgOut').value) || 5, autoStop: $('#cfgStop').value === '1', ourTeam: $('#cfgOurs').value, squad: $('#cfgSquad').value, startAt: $('#cfgStart').value ? new Date($('#cfgStart').value).getTime() : null, startTz: Intl.DateTimeFormat().resolvedOptions().timeZone, bugHide: $('#cfgBug').value, l3Style: $('#cfgL3').value } });
   toast('Setup saved' + (r && r.logos && r.logos.length ? ' · ' + r.logos.join(' · ') : '')); $('#setup').classList.remove('show');
 }
 // one tap sets every rule for the level; change any of them afterwards and the menu shows Custom

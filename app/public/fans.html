@@ -73,6 +73,7 @@ td.pts{font-weight:800}
 .foot{text-align:center;color:var(--mute);font-size:12px;margin-top:14px}
 .hide{display:none}
 @media (max-width:420px){.tm .pts{font-size:46px}.mid .clk{font-size:28px}.mid{min-width:88px;padding:8px}.tm .lg,.tm .ph{width:44px;height:44px}}
+.clk.pre{font-size:.9em;letter-spacing:.02em;margin:2px 0}
 </style>
 </head>
 <body>
@@ -108,7 +109,10 @@ function teamBlock(t, s) {
     <div class="sub">${t.bonus ? `<span class="bonus">${esc(t.bonus)}</span>` : ''}<span>Fouls ${t.fouls}</span><span class="tos">${tos}</span></div></div>`;
 }
 function renderBoard() {
-  $('#board').innerHTML = teamBlock(D.away, 'away') + `<div class="mid"><div class="q">${esc(D.period)}</div><div class="clk" id="clk">${D.final ? '' : fmtClock(clockLeft())}</div><div class="inf">${esc(D.final ? '' : D.info)}</div></div>` + teamBlock(D.home, 'home');
+  const pre = !D.started && !D.final && D.startTime; // before the game: when it starts instead of the clock
+  $('#board').innerHTML = teamBlock(D.away, 'away') + (pre
+    ? `<div class="mid"><div class="q">Pregame</div><div class="clk pre">${esc(D.startTime)}</div><div class="inf">${esc(D.startDay)}</div></div>`
+    : `<div class="mid"><div class="q">${esc(D.period)}</div><div class="clk" id="clk">${D.final ? '' : fmtClock(clockLeft())}</div><div class="inf">${esc(D.final ? '' : D.info)}</div></div>`) + teamBlock(D.home, 'home');
   const lp = D.plays[0];
   $('#last').textContent = lp ? lp.desc : 'Waiting for tip-off';
   document.title = `${D.away.abbr} ${D.away.score} - ${D.home.abbr} ${D.home.score} · Live Stats`;
@@ -182,7 +186,7 @@ setInterval(() => {
   const el = $('#clk'); if (el && D && !D.final) el.textContent = fmtClock(clockLeft());
   const ok = Date.now() - lastOk < (D && D.final ? 75000 : 12000);
   $('#live').classList.toggle('off', !ok);
-  $('#liveTxt').textContent = ok ? (D && D.final ? 'Final' : 'Live') : (lastOk ? 'Reconnecting…' : 'Connecting…');
+  $('#liveTxt').textContent = ok ? (D && D.final ? 'Final' : D && !D.started ? 'Pregame' : 'Live') : (lastOk ? 'Reconnecting…' : 'Connecting…');
 }, 200);
 poll();
 </script>

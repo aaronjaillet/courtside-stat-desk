@@ -108,23 +108,23 @@ function card(g) {
     return `<div class="g off"><div class="top"><div class="lbl">${esc(g.label)}</div><div class="st off">${g.state === 'loading' ? 'Checking…' : 'Not live'}</div></div>
       <div class="msg">${g.state === 'loading' ? '&nbsp;' : 'Not live right now. Check back at game time.'}</div></div>`;
   }
-  const st = d.final ? ['fin', 'Final'] : d.started ? ['live', 'Live'] : ['pre', 'Pregame'];
+  const st = d.final ? ['fin', 'Final'] : d.started ? ['live', 'Live'] : d.upcoming ? ['off', 'Up next'] : ['pre', 'Pregame'];
   const a = d.away, h = d.home, lead = d.final && a.score !== h.score ? (a.score > h.score ? 'away' : 'home') : '';
   const row = (t, side) => `<div class="tm">${badge(t, g.url)}<div class="nm">${esc(t.name || t.abbr)}${t.poss && d.started && !d.final ? '<span class="poss"> ●</span>' : ''}</div></div>
     <div class="sc ${lead && lead !== side ? 'lose' : ''}">${d.started ? esc(t.score) : ''}</div>`;
   let when;
   if (d.final) when = 'Final';
-  else if (!d.started) when = 'Starting soon';
+  else if (!d.started) when = d.startText || 'Starting soon';
   else when = [d.period, clockText(g)].filter(Boolean).join(' · ');
   const extra = !d.final && d.started && d.situation ? `<span>${esc(d.situation)}</span>` : '';
   return `<a class="g" href="${esc(g.link || g.url)}/"><div class="top"><div class="lbl">${esc(g.label)}</div><div class="st ${st[0]}">${st[1]}</div></div>
     <div class="match">${row(a, 'away')}${row(h, 'home')}</div>
-    <div class="foot"><span class="when" data-clock="${g.i}">${esc(when)}</span>${extra}<span class="go">${d.final ? 'Box score ›' : 'Follow ›'}</span></div></a>`;
+    <div class="foot"><span class="when" data-clock="${g.i}">${esc(when)}</span>${extra}<span class="go">${d.final ? 'Box score ›' : d.upcoming ? '' : 'Follow ›'}</span></div></a>`;
 }
 
 function render() {
   // live games first, then pregame, then final, then the ones that aren't on; otherwise the order above
-  const rank = g => g.state !== 'on' ? (g.state === 'loading' ? 2 : 4) : g.data.final ? 3 : g.data.started ? 0 : 1;
+  const rank = g => g.state !== 'on' ? (g.state === 'loading' ? 2 : 5) : g.data.final ? 3 : g.data.started ? 0 : g.data.upcoming ? 4 : 1;
   const sorted = games.slice().sort((x, y) => rank(x) - rank(y) || x.i - y.i);
   $('#list').innerHTML = sorted.map(card).join('') || '<div class="msg">No games listed yet.</div>';
   const live = games.filter(g => g.state === 'on' && g.data.started && !g.data.final).length;
