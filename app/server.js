@@ -796,14 +796,46 @@ function printData() {
     leadChanges: R.summary.leadChanges, ties: R.summary.ties,
   };
 }
+// After Start new game the fan link keeps showing the game that just ended (final box score) until the new game's
+// first play, for up to 24 hours after that final. Found from the archived games (shared folder included), same
+// boys/girls as the new game when that's set. Checked at most every 30 seconds.
+let prevFinalCache = { at: 0, val: null };
+function prevFinal() {
+  if (game.plays.length) return null;
+  const now = Date.now();
+  if (now - prevFinalCache.at < 30000) {
+    if (prevFinalCache.val && now - prevFinalCache.val.finalAt >= FAN_KEEP_MS) { prevFinalCache.val = null; fanCache = null; }
+    return prevFinalCache.val;
+  }
+  let best = null;
+  const squad = currentSquad();
+  for (const [f, fp] of archiveFiles()) {
+    try {
+      if (now - fs.statSync(fp).mtimeMs > FAN_KEEP_MS + 3600e3) continue; // archived more than a day ago
+      const g = JSON.parse(fs.readFileSync(fp, 'utf8'));
+      if (!g || !g.teams || !Array.isArray(g.plays) || (g.app && g.app !== APP_TAG)) continue;
+      const fa = g.ui && g.ui.finalAt; // only set while a game is final
+      if (!fa || now - fa > FAN_KEEP_MS) continue;
+      if (squad && squadOfGame(g) && squadOfGame(g) !== squad) continue;
+      if (!best || fa > best.finalAt) best = { file: f, finalAt: fa, g };
+    } catch {}
+  }
+  if (best && (!prevFinalCache.val || prevFinalCache.val.file !== best.file)) fanCache = null;
+  if (!best && prevFinalCache.val) fanCache = null;
+  prevFinalCache = { at: now, val: best };
+  return best;
+}
+// run fn as the game fans should see: the current game, or the one that just ended (see prevFinal)
+function asFanGame(fn) { const pf = prevFinal(); return pf ? withGame(Object.assign({}, pf.g, { ui: Object.assign({}, pf.g.ui) }), () => { game.ui.finalAt = pf.finalAt; return fn(); }) : fn(); }
 function sendFanData(req, res) {
-  const f = fanData();
+  const f = asFanGame(fanData);
   const h = { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', ETag: f.etag, 'X-Now': String(Date.now()), 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'X-Now, ETag' };
   if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, h); return res.end(); }
   res.writeHead(200, h); res.end(f.body);
 }
 // a small summary for the games home page (one link that lists every game): who's playing, score, period, clock
-function sendFanSummary(res) {
+function sendFanSummary(res) { return asFanGame(() => sendFanSummaryNow(res)); }
+function sendFanSummaryNow(res) {
   const s = R.state, T = game.teams, c = game.ui.clock;
   const side = k => ({ name: T[k].name, abbr: T[k].abbr, color: T[k].color || '#333', score: s.score[k], logo: logoFor(k).url ? '/logo/' + k + '?v=' + encodeURIComponent(path.basename(logoFor(k).file)) : '' });
   const left = c.running ? Math.max(0, (c.at + c.left * 1000 - Date.now()) / 1000) : c.left;
@@ -812,7 +844,8 @@ function sendFanSummary(res) {
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
   res.end(JSON.stringify(out));
 }
-function sendFanLogo(res, side) {
+function sendFanLogo(res, side) { return asFanGame(() => sendFanLogoNow(res, side)); }
+function sendFanLogoNow(res, side) {
   const l = (side === 'home' || side === 'away') ? logoFor(side) : null;
   if (!l || !l.file || !fs.existsSync(l.file)) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'Content-Type': MIME[path.extname(l.file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'public, max-age=3600' });
