@@ -1,6 +1,6 @@
 # Games home page (one link for every game)
 
-**Live at https://1rebelathleticsstats.com** (Cloudflare Worker `rebel-live`, code in `worker.js`). It serves `index.html` straight from this repository, so to change the game list, edit `SETTINGS` in `index.html` and commit; the site updates within about a minute. Tunnels: `courtside-basketball` (basketball.1rebelathleticsstats.com → 127.0.0.1:8789) and `statwoman-football` (football.1rebelathleticsstats.com → 127.0.0.1:8797).
+**Live at https://1rebelathleticsstats.com** (Cloudflare Worker `rebel-live`, code in `worker.js`). It serves `index.html` straight from this repository, so to change the game list, edit `SETTINGS` in `index.html` and commit; the site updates within about 5 minutes (GitHub and Cloudflare caching). Tunnels: `courtside-basketball` (basketball.1rebelathleticsstats.com → 127.0.0.1:8789) and `statwoman-football` (football.1rebelathleticsstats.com → 127.0.0.1:8797).
 
 The steps below are for setting it up somewhere else.
 

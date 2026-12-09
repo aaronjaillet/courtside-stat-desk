@@ -1,7 +1,7 @@
 // The Cloudflare Worker "rebel-live" for 1rebelathleticsstats.com.
 //
 // 1rebelathleticsstats.com: the games home page (hub/index.html from this GitHub repository, so changing the
-// game list is just a commit; fans see it within about a minute).
+// game list is just a commit; fans see it within about 5 minutes).
 //
 // The saved box score (24 hours after the final, even with the stats computer off):
 // - Every minute (Cron Trigger) the Worker checks basketball.* and football.*. Once a game is final it saves a
