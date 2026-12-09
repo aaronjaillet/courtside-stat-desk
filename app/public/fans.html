@@ -171,7 +171,10 @@ async function poll() {
   } catch {}
   busy = false; clearTimeout(pollTimer);
   pollTimer = setTimeout(poll, document.hidden ? 15000 : 3000);
+  // the game is over and the stats computer stopped answering (shut off): reloading opens the website's saved copy
+  if (D && D.final && lastOk && Date.now() - lastOk > 30000 && !document.hidden && !reloading) { reloading = true; location.reload(); }
 }
+let reloading = false;
 let pollTimer = null, busy = false;
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { clearTimeout(pollTimer); poll(); } });
 setInterval(() => {

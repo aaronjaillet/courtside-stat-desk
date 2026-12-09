@@ -108,7 +108,7 @@ function card(g) {
   else if (!d.started) when = 'Starting soon';
   else when = [d.period, clockText(g)].filter(Boolean).join(' · ');
   const extra = !d.final && d.started && d.situation ? `<span>${esc(d.situation)}</span>` : '';
-  return `<a class="g" href="${esc(g.url)}/"><div class="top"><div class="lbl">${esc(g.label)}</div><div class="st ${st[0]}">${st[1]}</div></div>
+  return `<a class="g" href="${esc(g.link || g.url)}/"><div class="top"><div class="lbl">${esc(g.label)}</div><div class="st ${st[0]}">${st[1]}</div></div>
     <div class="match">${row(a, 'away')}${row(h, 'home')}</div>
     <div class="foot"><span class="when" data-clock="${g.i}">${esc(when)}</span>${extra}<span class="go">${d.final ? 'Box score ›' : 'Follow ›'}</span></div></a>`;
 }
@@ -122,14 +122,19 @@ function render() {
   $('#note').textContent = live ? `${live} game${live > 1 ? 's' : ''} live now · updates by itself` : 'Updates by itself';
 }
 
+// the saved copy of a finished game (kept for 24 hours after the final, even with the stats computer off)
+const savedUrl = u => u.replace(/^(https?:\/\/)([^.\/]+)\./, '$1$2-saved.');
+async function summary(base) {
+  const r = await fetch(base + '/summary.json', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(r.status);
+  const d = await r.json();
+  if (!d || !d.home || !d.away) throw new Error('bad data');
+  return d;
+}
 async function check(g) {
-  try {
-    const r = await fetch(g.url + '/summary.json', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
-    if (!r.ok) throw new Error(r.status);
-    const d = await r.json();
-    if (!d || !d.home || !d.away) throw new Error('bad data');
-    Object.assign(g, { data: d, state: 'on', got: Date.now() });
-  } catch { Object.assign(g, { data: null, state: 'off' }); }
+  try { Object.assign(g, { data: await summary(g.url), state: 'on', got: Date.now(), link: g.url }); return; } catch {}
+  try { const d = await summary(savedUrl(g.url)); if (d.final) { Object.assign(g, { data: d, state: 'on', got: Date.now(), link: savedUrl(g.url) }); return; } } catch {}
+  Object.assign(g, { data: null, state: 'off' });
 }
 
 async function refresh() {
