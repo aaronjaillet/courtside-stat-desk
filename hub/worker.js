@@ -80,7 +80,7 @@ async function snapshot(env, origin, host) {
     const paths = PAGES.slice(0, 1).concat(['/fonts/fonts.css']);
     for (const side of ['away', 'home']) if (sum[side] && sum[side].logo) paths.push(sum[side].logo);
     const css = await fetch(origin + '/fonts/fonts.css');
-    if (css.ok) for (const m of (await css.clone().text()).matchAll(/url\(\s*['"]?([^'")]+\.woff2)['"]?\s*\)/g)) paths.push(new URL(m[1], origin + '/fonts/fonts.css').pathname);
+    if (css.ok) for (const m of (await css.clone().text()).matchAll(/url\(([^)]+\.woff2)\)/g)) paths.push(new URL(m[1], origin + '/fonts/fonts.css').pathname);
     for (const p of paths) {
       const r = p === '/fonts/fonts.css' ? css : await fetch(origin + p);
       if (r.ok) await put(p, await r.arrayBuffer(), r.headers.get('content-type') || 'application/octet-stream');
