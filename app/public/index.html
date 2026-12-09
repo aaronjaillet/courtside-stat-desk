@@ -169,6 +169,7 @@ table.past{width:100%;border-collapse:collapse}table.past td,table.past th{paddi
 .adjarrow button.on{background:var(--acc);border-color:var(--acc);color:#1b0d00}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute);margin-bottom:8px}
+.rinfo{font-size:12px;color:var(--mute);margin:-4px 0 8px}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#000;border:1px solid var(--line);padding:10px 16px;border-radius:10px;display:none;z-index:30;max-width:90vw;font-weight:600}
 .netbar{display:none;position:sticky;top:0;z-index:20;padding:8px 14px;text-align:center;font-weight:700;background:#b3121b;color:#fff}
 .netbar.show{display:block}.netbar.wait{background:#8a6500}
@@ -950,18 +951,116 @@ function teamForm(side) {
       el('label', { class: 'f', style: 'flex:1;margin:0' }, 'Logo web address (optional: downloaded into your logos folder)', el('input', { id: side + 'Logo', value: t.logoUrl || '', placeholder: 'https://…/logo.png' })),
       D.logos[side] ? el('img', { src: D.logos[side] + '?t=' + Date.now(), style: 'height:38px;width:38px;object-fit:contain;background:#0b0f19;border-radius:6px' }) : null,
       el('button', { onclick: async () => { const r = await api('/api/logo/fetch', 'POST', { abbr: $('#' + side + 'Abbr').value.trim(), url: $('#' + side + 'Logo').value.trim() }); toast(r.ok ? `Logo saved as ${r.file}` : r.error); if (r.ok) setTimeout(openSetupKeep, 500); } }, 'Get logo')),
-    el('label', { class: 'f' }, 'Roster: one per line: number, name, position, year, height, booth note (only number and name are required; pasting from a spreadsheet works too)',
-      el('textarea', { id: side + 'Roster', rows: 13 }, rosterText(t.roster))));
+    el('label', { class: 'f' }, 'Roster: paste it from MaxPreps, a school site or a spreadsheet (any column order), or type one per line: number, name, position, year, height, booth note',
+      el('textarea', { id: side + 'Roster', rows: 13, onpaste: e => rosterPasted(side, e), oninput: () => rosterInfo(side) }, rosterText(t.roster))),
+    el('div', { id: side + 'RosterInfo', class: 'rinfo' }, `${(t.roster || []).length} players`));
 }
 function refreshLibSelects() { for (const s of ['home', 'away']) { const old = $('#' + s + 'Lib'); if (old) old.replaceWith(libSelect(s)); } }
 // redraw the setup forms but keep what's been typed
 function openSetupKeep() { const keep = { home: formTeam('home'), away: formTeam('away') }; const lbl = { home: $('#homeLabel').value, away: $('#awayLabel').value }; openSetup(true).then(() => { for (const s of ['home', 'away']) { fillTeam(s, Object.assign({ label: lbl[s] }, keep[s])); } }); }
+// Reads a roster pasted from anywhere: MaxPreps, a school site, a spreadsheet, or typed lines. Columns can be in any
+// order: a header row (#, Name, Pos, Gr/Yr/Class, Ht) is used when there is one; otherwise each cell is recognized
+// by what it looks like (a grade like Sr. or 12th, a position like G or G/F, a height like 6'2" or 6-2).
+const R_POS = /^(pg|sg|sf|pf|c|g|f|w|p|guard|forward|center|centre|wing|post|point guard|shooting guard|small forward|power forward)(\s*[\/,-]\s*(pg|sg|sf|pf|c|g|f|w|p|guard|forward|center|wing|post))*$/i;
+const R_HT = /^([4-7])\s*(?:['’′`]|-|ft\.?|\s)\s*(\d{1,2})?\s*(?:["”″]|''|in\.?)?$/i;
+const R_WT = /^\d{2,3}\s*(lbs?\.?)?$/i;
+function rosterYear(v, gradeCol) {
+  const t = String(v || '').trim().replace(/\.$/, '').toLowerCase();
+  const map = { fr: 'Fr', freshman: 'Fr', '9th': 'Fr', so: 'So', soph: 'So', sophomore: 'So', '10th': 'So', jr: 'Jr', junior: 'Jr', '11th': 'Jr', sr: 'Sr', senior: 'Sr', '12th': 'Sr', '7th': '7th', '8th': '8th', '6th': '6th' };
+  if (map[t]) return map[t];
+  if (gradeCol && /^(6|7|8|9|10|11|12)$/.test(t)) return { 9: 'Fr', 10: 'So', 11: 'Jr', 12: 'Sr' }[t] || t + 'th';
+  if (/^r-?(fr|so|jr|sr)$/.test(t)) return 'R-' + map[t.replace(/^r-?/, '')];
+  return '';
+}
+function rosterPos(v) {
+  const t = String(v || '').trim(); if (!R_POS.test(t)) return t;
+  const ab = { 'point guard': 'PG', 'shooting guard': 'SG', 'small forward': 'SF', 'power forward': 'PF', guard: 'G', forward: 'F', center: 'C', centre: 'C', wing: 'W', post: 'P' };
+  return t.split(/\s*[\/,-]\s*/).map(x => ab[x.toLowerCase()] || x.toUpperCase()).join('/');
+}
+function rosterHeight(v) { const m = String(v || '').trim().match(R_HT); return m && (m[2] === undefined || Number(m[2]) < 12) ? m[1] + '-' + (m[2] || '0') : ''; }
+function rosterName(v) { const t = String(v || '').replace(/\s+/g, ' ').trim(); const m = t.match(/^([^,]+),\s*([^,]+)$/); return m ? m[2] + ' ' + m[1] : t; }
+function rosterHeader(cells) {
+  const kind = c => { const t = c.toLowerCase().replace(/[^a-z#]/g, ''); return /^(#|no|num|number|jersey|jsy|uni)$/.test(t) ? 'num' : /^(name|player|athlete|playername)$/.test(t) ? 'name' : /^(pos|position)$/.test(t) ? 'pos' : /^(gr|grade|yr|year|cl|class)$/.test(t) ? 'yr' : /^(ht|height)$/.test(t) ? 'ht' : /^(wt|weight)$/.test(t) ? 'wt' : /^(first|firstname)$/.test(t) ? 'first' : /^(last|lastname)$/.test(t) ? 'last' : null; };
+  const kinds = cells.map(kind);
+  return kinds.filter(Boolean).length >= 2 && kinds.includes('num') || kinds.filter(Boolean).length >= 3 ? kinds : null;
+}
 function parseRoster(txt) {
-  return txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
-    let parts = l.includes('\t') ? l.split('\t') : l.includes(',') ? l.split(',') : l.replace(/^#?(\d+)\s*[-–]?\s*/, '$1|').split('|');
-    parts = parts.map(s => s.trim());
-    return { num: (parts[0] || '').replace('#', ''), name: parts[1] || '', pos: parts[2] || '', yr: parts[3] || '', ht: parts[4] || '', note: parts.slice(5).join(', ') };
-  }).filter(r => r.num !== '' && /^\d+$/.test(r.num));
+  let cols = null;
+  const out = [];
+  for (const raw of String(txt || '').split(/\r?\n/)) {
+    const l = raw.trim(); if (!l) continue;
+    let cells = l.includes('\t') ? l.split('\t') : l.includes(',') ? l.split(',') : null;
+    if (cells) cells = cells.map(c => c.trim());
+    if (cells && !cols) { const h = rosterHeader(cells); if (h) { cols = h; continue; } }
+    const r = { num: '', name: '', pos: '', yr: '', ht: '', note: '' };
+    const notes = [];
+    if (cells && cols) {
+      // a header row told us which column is which
+      let first = '', last = '';
+      cells.forEach((c, i) => {
+        if (!c) return;
+        const k = cols[i];
+        if (k === 'num') r.num = c.replace('#', '').trim();
+        else if (k === 'name') r.name = rosterName(c);
+        else if (k === 'first') first = c; else if (k === 'last') last = c;
+        else if (k === 'pos') r.pos = rosterPos(c);
+        else if (k === 'yr') r.yr = rosterYear(c, true) || c;
+        else if (k === 'ht') r.ht = rosterHeight(c) || c;
+        else if (k === 'wt') {}
+        else notes.push(c);
+      });
+      if (!r.name && (first || last)) r.name = (first + ' ' + last).trim();
+    } else if (cells && !l.includes('\t')) {
+      // comma lines with no header are Courtside's own format, in order: number, name, position, year, height, booth note
+      r.num = (cells[0] || '').replace('#', ''); r.name = rosterName(cells[1] || ''); r.pos = cells[2] || ''; r.yr = cells[3] || ''; r.ht = cells[4] || '';
+      notes.push(...cells.slice(5).filter(Boolean));
+    } else {
+      if (!cells) {
+        // "23 John Smith G Sr 6-2": number first, then the name, with any position / year / height at the end
+        const m = l.match(/^#?(\d{1,2})\s*[-–.)]?\s+(.+)$/); if (!m) continue;
+        const words = m[2].split(/\s+/);
+        const tail = [], seen = new Set();
+        while (words.length > 2) {
+          const w = words[words.length - 1];
+          const kind = rosterHeight(w) ? 'ht' : rosterYear(w) ? 'yr' : R_POS.test(w) ? 'pos' : R_WT.test(w) ? 'wt' : '';
+          if (!kind || seen.has(kind)) break; // a second "Jr" is part of the name (Chris Paulson Jr)
+          seen.add(kind); tail.unshift(words.pop());
+        }
+        cells = [m[1], words.join(' '), ...tail];
+      }
+      for (const c of cells) {
+        if (!c) continue;
+        if (!r.num && /^#?\d{1,2}$/.test(c)) { r.num = c.replace('#', ''); continue; }
+        if (!r.ht && rosterHeight(c)) { r.ht = rosterHeight(c); continue; }
+        if (!r.yr && rosterYear(c)) { r.yr = rosterYear(c); continue; }
+        if (!r.pos && R_POS.test(c)) { r.pos = rosterPos(c); continue; }
+        if (!r.name && /[a-z]/i.test(c) && c.length > 1) { r.name = rosterName(c); continue; }
+        if (R_WT.test(c) && r.num) continue; // weight: not used in basketball
+        if (!r.pos && c.length <= 10 && r.name) { r.pos = c; continue; }
+        notes.push(c);
+      }
+    }
+    r.note = notes.join(', ');
+    if (r.num !== '' && /^\d+$/.test(r.num) && r.name) out.push(r);
+  }
+  return out;
+}
+// after a paste, show the roster the way Courtside read it (number, name, position, year, height) so it can be checked
+function rosterPasted(side, e) {
+  const ta = e.target, txt = (e.clipboardData || window.clipboardData).getData('text');
+  if (!txt || !/[\t\n]/.test(txt)) return; // a single word or name: paste as usual
+  const players = parseRoster(txt);
+  if (!players.length) return;
+  e.preventDefault();
+  const before = ta.value.slice(0, ta.selectionStart), after = ta.value.slice(ta.selectionEnd);
+  const add = rosterText(players);
+  ta.value = (before && !before.endsWith('\n') ? before + '\n' : before) + add + (after && !after.startsWith('\n') ? '\n' + after : after);
+  rosterInfo(side, `Read ${players.length} player${players.length === 1 ? '' : 's'}: check them below, then Save setup.`);
+}
+function rosterInfo(side, msg) {
+  const box = $('#' + side + 'RosterInfo'); if (!box) return;
+  const n = parseRoster($('#' + side + 'Roster').value).length;
+  box.textContent = msg || `${n} player${n === 1 ? '' : 's'}`;
 }
 async function openSetup() {
   try { LIB = await api('/api/library'); } catch {}

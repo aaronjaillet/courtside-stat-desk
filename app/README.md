@@ -15,7 +15,7 @@ It uses port **8788**, so it can run at the same time as StatWoman (8787) during
 
 ## Setup (one time per opponent)
 
-Press **⚙ Setup** and enter both teams: name, abbreviation, scorebug name, colors and roster. You can paste rosters straight from a spreadsheet (number, name, position, year, height, booth note; one player per line).
+Press **⚙ Setup** and enter both teams: name, abbreviation, scorebug name, colors and roster. Paste a roster straight from MaxPreps, a school site or a spreadsheet: Courtside reads the columns in any order (it uses the header row when there is one, and otherwise recognizes grades like *Sr.* or *12th*, positions like *G/F* or *Guard*, and heights like *6'2"*), skips weight, and shows the roster as it read it (number, name, position, year, height) so you can check it before **Save setup**. Clear the box first to replace the old roster. You can also type one player per line: number, name, position, year, height, booth note.
 
 **Rules menu:** pick *High school (NFHS)*, *College men (NCAA)* or *College women (NCAA)* and every setting below fills in. College men: two 20-minute halves, 5-minute overtime, team fouls reset each half with the 1-and-1 on the 7th and double bonus on the 10th. College women: 10-minute quarters, 5-minute overtime, 2-shot bonus on the 5th foul each quarter. Both use the college 3-point line (22' 1¾") for the shot-location court and the shot chart. Timeouts are set to 4; check that against your conference. Change anything afterwards and the menu shows *Custom*.
 
