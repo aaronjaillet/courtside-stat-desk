@@ -159,8 +159,9 @@ function cleanTeam(t) {
 async function fetchLogo(abbr, url) {
   // download a logo from a web address into assets/logos/<ABBR>.<ext>
   if (!abbr) throw new Error('Set the team abbreviation first');
-  if (!/^https?:\/\//i.test(url || '')) throw new Error('That isn\'t a web address');
-  const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0 CourtsideStatDesk' } });
+  // a web address, or a logo carried inside a saved team (data:image/...;base64,...) so it works on any computer, offline
+  if (!/^https?:\/\//i.test(url || '') && !/^data:image\/(png|webp|jpeg|gif|svg\+xml);base64,/i.test(url || '')) throw new Error('That isn\'t a web address');
+  const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: /^data:/i.test(url) ? {} : { 'User-Agent': 'Mozilla/5.0 CourtsideStatDesk' } });
   if (!r.ok) throw new Error('The site answered ' + r.status);
   const type = (r.headers.get('content-type') || '').toLowerCase();
   const ext = type.includes('png') ? '.png' : type.includes('svg') ? '.svg' : type.includes('webp') ? '.webp' : type.includes('jpeg') || type.includes('jpg') ? '.jpg' : type.includes('gif') ? '.gif' : '';
