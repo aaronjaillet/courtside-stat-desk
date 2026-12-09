@@ -95,6 +95,8 @@ let lastUnoTick = 0;
 function ensureClockTimer() { if (!clockTimer) { clockTimer = setInterval(clockTick, 250); clockTimer.unref(); } }
 
 let R = E.replay(game, { now: clockLeft() });
+// a game that was already final before this version (no final time saved): count the 24 hours from now
+if (R.state.final && game.ui && !game.ui.finalAt) { game.ui.finalAt = Date.now(); setTimeout(() => save(), 1000); }
 let saveTimer = null;
 function changed(reason) {
   R = E.replay(game, { now: clockLeft() });
