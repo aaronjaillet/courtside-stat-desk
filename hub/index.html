@@ -141,6 +141,8 @@ async function summary(base) {
   return d;
 }
 async function check(g) {
+  // a finished game only needs checking once a minute
+  if (g.state === 'on' && g.data && g.data.final && Date.now() - g.got < 55000) return;
   try { Object.assign(g, { data: await summary(g.url), state: 'on', got: Date.now(), link: g.url }); return; } catch {}
   try { const d = await summary(savedUrl(g.url)); if (d.final) { Object.assign(g, { data: d, state: 'on', got: Date.now(), link: savedUrl(g.url) }); return; } } catch {}
   Object.assign(g, { data: null, state: 'off' });
