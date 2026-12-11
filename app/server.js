@@ -723,9 +723,9 @@ const per = (v, gp) => gp ? (Math.round(v / gp * 10) / 10).toFixed(1) : '0.0';
 function seasonFor(abbr) {
   const games = seasonGames(abbr);
   const P = new Map(); // key num|name
-  const team = { gp: games.length, w: 0, l: 0, t: 0, pf: 0, pa: 0 }; for (const k of SUM_KEYS) team[k] = 0;
+  const team = { gp: games.length, w: 0, l: 0, t: 0, ptsFor: 0, ptsAgainst: 0 }; for (const k of SUM_KEYS) team[k] = 0; // (pf in SUM_KEYS is personal fouls)
   for (const g of games) {
-    team[g.result.toLowerCase()]++; team.pf += g.us.score; team.pa += g.them.score;
+    team[g.result.toLowerCase()]++; team.ptsFor += g.us.score; team.ptsAgainst += g.them.score;
     for (const k of SUM_KEYS) team[k] += g.us.tot[k] || 0;
     for (const r of g.us.players) {
       const key = r.num + '|' + nmKey(r.name);
@@ -759,7 +759,9 @@ function seasonBoth() {
     const lg = S.last;
     const leaders = cat => S.players.filter(x => x.gp && x[cat]).map(x => ({ num: x.num, name: x.name, gp: x.gp, total: x[cat], avg: per(x[cat], x.gp) })).sort((a, b) => b.avg - a.avg || b.total - a.total).slice(0, 3);
     data[side] = {
-      season: seasonOf(game.created), gp: S.team.gp, record: S.team.record, ppg: per(S.team.pf, S.team.gp), oppg: per(S.team.pa, S.team.gp),
+      season: seasonOf(game.created), gp: S.team.gp, record: S.team.record, ppg: per(S.team.ptsFor, S.team.gp), oppg: per(S.team.ptsAgainst, S.team.gp),
+      // per-game team numbers for the season team stats board
+      avg: Object.fromEntries(['fgm', 'fga', 'p3m', 'p3a', 'ftm', 'fta', 'oreb', 'reb', 'ast', 'stl', 'blk', 'to', 'pf'].map(k => [k, per(S.team[k], S.team.gp)])),
       fg: pctTxt(S.team.fgm, S.team.fga), p3: pctTxt(S.team.p3m, S.team.p3a), ft: pctTxt(S.team.ftm, S.team.fta), rpg: per(S.team.reb, S.team.gp), apg: per(S.team.ast, S.team.gp), topg: per(S.team.to, S.team.gp),
       last: lg ? { opp: lg.them.name, oppAbbr: lg.them.abbr, home: lg.home, result: lg.result, us: lg.us.score, them: lg.them.score, date: lg.date } : null,
       leaders: { pts: leaders('pts'), reb: leaders('reb'), ast: leaders('ast'), p3m: leaders('p3m'), stl: leaders('stl') },
@@ -1049,14 +1051,14 @@ function clockAction(action, value) {
 
 // ---------------------------------------------------------------- featured / Stream Deck actions
 function setFeatured(f, why) { if (f.mode !== 'clear') game.ui.lastFeatured = f; game.ui.featured = f; game.ui.featuredSeq = (game.ui.featuredSeq || 0) + 1; changed(why || 'featured'); return describeFeatured(); }
-const BOARDS = ['off', 'team', 'leaders', 'linescore', 'lineups', 'shotchart', 'box-home', 'box-away', 'season-home', 'season-away'];
+const BOARDS = ['off', 'team', 'season-team', 'leaders', 'linescore', 'lineups', 'shotchart', 'box-home', 'box-away', 'season-home', 'season-away'];
 function setBoard(b) { game.ui.board = BOARDS.includes(b) ? b : 'off'; game.ui.boardSeq = (game.ui.boardSeq || 0) + 1; changed('board ' + game.ui.board); return game.ui.board === 'off' ? 'Board cleared' : 'Board: ' + game.ui.board; }
 function describeFeatured() { const f = featuredData(); if (!f.show) return 'Graphic cleared'; return `${f.title || f.headline}: ${f.line}`.slice(0, 120); }
 function featureLeader(side, cat) { const L = E.leaders(R, side)[cat]; if (!L) return null; return setFeatured({ mode: 'player', side, num: L.num, cat: cat === 'stl' || cat === 'blk' || cat === 'def' ? 'def' : cat === 'p3m' ? 'shoot' : 'line' }, `feature ${side} ${cat} leader`); }
 // ---------------------------------------------------------------- booth requests
 // The booth can ask for any graphic; it waits on the stats screen (or /sd/request) until someone loads it.
 const LEADER_CAT = { pts: 'top scorer', reb: 'top rebounder', ast: 'assist leader', p3m: '3-point leader', def: 'steals + blocks leader' };
-const BOARD_NAME = { 'season-home': 'Home season leaders board', 'season-away': 'Away season leaders board', team: 'Team stats board', leaders: 'Game leaders board', linescore: 'Score by period board', lineups: 'On the floor board', shotchart: 'Shot chart board', 'box-home': 'Home box score board', 'box-away': 'Away box score board' };
+const BOARD_NAME = { 'season-home': 'Home season leaders board', 'season-away': 'Away season leaders board', team: 'Team stats board', 'season-team': 'Season team stats board', leaders: 'Game leaders board', linescore: 'Score by period board', lineups: 'On the floor board', shotchart: 'Shot chart board', 'box-home': 'Home box score board', 'box-away': 'Away box score board' };
 const CAT_NAME = { line: 'tonight', shoot: 'shooting', def: 'defense', season: 'on the season', last: 'last game' };
 function makeRequest(b) {
   const A = s => cap(game.teams[s].abbr);

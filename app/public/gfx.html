@@ -345,6 +345,27 @@ function boardHTML(b) {
     return boardHead('Shot chart', sub) + body(`<div class="court2"><div><div class="cap">${ab('away')} · ${esc(t('away'))}</div>${courtSVG('away')}</div><div><div class="cap">${ab('home')} · ${esc(t('home'))}</div>${courtSVG('home')}</div></div>`);
   }
   if (b === 'box-home' || b === 'box-away') { const s = b.slice(4); return boardHead(`${ab(s)} box score`, sub) + body(boxTable(s)); }
+  if (b === 'season-team') {
+    // both teams' season numbers side by side (per game, from the games archived before tonight), laid out like Team stats
+    const S = D.season || {}, A = S.away || {}, H = S.home || {};
+    const has = x => x && x.gp > 0, av = (x, k) => has(x) ? Number(x.avg[k]) : 0;
+    const v = (x, f) => has(x) ? f(x) : '—';
+    const rows = [
+      ['Record', x => x.record, x => has(x) ? (x.record.split('-')[0] / x.gp) : 0],
+      ['Points per game', x => x.ppg, x => has(x) ? Number(x.ppg) : 0],
+      ['Opponent PPG', x => x.oppg, x => has(x) ? -Number(x.oppg) : 0],
+      ['FG %', x => x.fg, x => has(x) ? parseFloat(x.fg) || 0 : 0],
+      ['3-pointers per game', x => `${x.avg.p3m}-${x.avg.p3a}`, x => av(x, 'p3m')],
+      ['3PT %', x => x.p3, x => has(x) ? parseFloat(x.p3) || 0 : 0],
+      ['FT %', x => x.ft, x => has(x) ? parseFloat(x.ft) || 0 : 0],
+      ['Rebounds per game', x => x.rpg, x => av(x, 'reb')],
+      ['Assists per game', x => x.apg, x => av(x, 'ast')],
+      ['Turnovers per game', x => x.topg, x => has(x) ? -av(x, 'to') : 0],
+    ];
+    const both = has(A) && has(H);
+    const note = !has(A) && !has(H) ? 'No earlier games recorded this season' : [A, H].map((x, i) => `${ab(i ? 'home' : 'away')} ${has(x) ? x.gp + ' game' + (x.gp === 1 ? '' : 's') : 'first game'}`).join(' · ');
+    return boardHead('Season stats', note) + body(rows.map(([l, f, cmp], i) => { const a = cmp(A), h = cmp(H); return `<div class="row" style="animation-delay:${.06 * i + .25}s"><div class="v ${both && a < h ? 'l' : ''}">${esc(v(A, f))}</div><div class="lab">${l}</div><div class="v ${both && h < a ? 'l' : ''}">${esc(v(H, f))}</div></div>`; }).join(''));
+  }
   if (b === 'season-home' || b === 'season-away') {
     // season leaders for one team, from the games archived before tonight
     const s = b.slice(7), S = (D.season || {})[s];
