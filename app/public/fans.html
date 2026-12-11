@@ -74,13 +74,27 @@ td.pts{font-weight:800}
 .hide{display:none}
 @media (max-width:420px){.tm .pts{font-size:46px}.mid .clk{font-size:28px}.mid{min-width:88px;padding:8px}.tm .lg,.tm .ph{width:44px;height:44px}}
 .clk.pre{font-size:.9em;letter-spacing:.02em;margin:2px 0}
+.others{display:grid;gap:8px;margin:10px 0 2px}
+.og{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:inherit;text-decoration:none}
+a.og:active{transform:scale(.99)}
+.og .k{font:600 11px Oswald;letter-spacing:.12em;text-transform:uppercase;color:var(--acc2);white-space:nowrap}
+.og .m{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font:600 15px Oswald;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap;overflow:hidden}
+.og .m img,.og .m .b{width:22px;height:22px;object-fit:contain;flex:none;border-radius:5px}
+.og .m .b{display:inline-grid;place-items:center;font:700 9px Oswald;color:#fff}
+.og .m .w{color:var(--mute);font-weight:500}
+.og .r{color:var(--mute);font-size:13px;white-space:nowrap}
+.og .m .lose{color:var(--mute)}
+.back.hide{display:none}
+.back{display:inline-block;margin:0 0 8px;color:var(--acc2);text-decoration:none;font:600 13px Oswald;letter-spacing:.08em;text-transform:uppercase}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><span>Live Stats</span><span class="live off" id="live"><i></i><span id="liveTxt">Connecting…</span></span></div>
+  <a class="back hide" id="back" href="./">‹ Back to the live game</a>
+  <div class="top"><span id="topLbl">Live Stats</span><span class="live off" id="live"><i></i><span id="liveTxt">Connecting…</span></span></div>
   <div class="board" id="board"></div>
   <div class="last" id="last"></div>
+  <div class="others" id="others"></div>
   <div class="tabs" id="tabs">
     <button data-t="box" class="on">Box score</button><button data-t="team">Team stats</button><button data-t="pbp">Play-by-play</button>
   </div>
@@ -98,6 +112,9 @@ td.pts{font-weight:800}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let D = null, etag = '', offset = 0, side = 'away', tab = 'box', lastOk = 0;
+// ?g=… opens one of tonight's earlier games (its final box score) instead of the game on now
+const G = new URLSearchParams(location.search).get('g') || '';
+if (G) { $('#back').classList.remove('hide'); $('#topLbl').textContent = 'Earlier game'; }
 const pctOf = s => { const [m, a] = String(s).split('-').map(Number); return a ? Math.round(100 * m / a) + '%' : '—'; };
 const fmtClock = sec => { sec = Math.max(0, sec); if (sec < 60) return (Math.floor(sec * 10) / 10).toFixed(1); const m = Math.floor(sec / 60), s = Math.floor(sec % 60); return m + ':' + String(s).padStart(2, '0'); };
 function clockLeft() { if (!D) return 0; const c = D.clock; return c.running ? Math.max(0, (c.endsAt - (Date.now() + offset)) / 1000) : c.left; }
@@ -116,6 +133,18 @@ function renderBoard() {
   const lp = D.plays[0];
   $('#last').textContent = lp ? lp.desc : 'Waiting for tip-off';
   document.title = `${D.away.abbr} ${D.away.score} - ${D.home.abbr} ${D.home.score} · Live Stats`;
+  renderOthers();
+}
+// the rest of tonight: the game coming up next, and games that already ended (each opens its own box score)
+function renderOthers() {
+  const mini = t => t.logo ? `<img src="${esc(t.logo)}" alt="">` : `<span class="b" style="background:${esc(t.color)}">${esc(String(t.abbr).slice(0, 3))}</span>`;
+  let h = '';
+  if (D.next) { const n = D.next; h += `<div class="og"><span class="k">Up next${n.label ? ' · ' + esc(n.label) : ''}</span><span class="m">${mini(n.away)}${esc(n.away.abbr || n.away.name)}<span class="w">at</span>${mini(n.home)}${esc(n.home.abbr || n.home.name)}</span><span class="r">${esc(n.startText)}</span></div>`; }
+  for (const e of D.earlier || []) {
+    const lose = k => e.away.score !== e.home.score && e[k].score < e[k === 'away' ? 'home' : 'away'].score ? 'lose' : '';
+    h += `<a class="og" href="./?g=${encodeURIComponent(e.g)}"><span class="k">Final${e.label ? ' · ' + esc(e.label) : ''}</span><span class="m">${mini(e.away)}<span class="${lose('away')}">${esc(e.away.abbr)} ${e.away.score}</span><span class="w">·</span>${mini(e.home)}<span class="${lose('home')}">${esc(e.home.abbr)} ${e.home.score}</span></span><span class="r">Box score ›</span></a>`;
+  }
+  $('#others').innerHTML = h;
 }
 function renderBox() {
   $('#seg').innerHTML = ['away', 'home'].map(s => `<button data-s="${s}" class="${side === s ? 'on' : ''}"><i style="background:${esc(D[s].color)}"></i>${esc(D[s].short || D[s].name)}</button>`).join('');
@@ -167,9 +196,9 @@ $('#seg').onclick = e => { const b = e.target.closest('button'); if (!b) return;
 async function poll() {
   if (busy) return; busy = true;
   try {
-    const r = await fetch('/fans.json', { headers: etag ? { 'If-None-Match': etag } : {}, cache: 'no-cache' });
+    const r = await fetch('/fans.json' + (G ? '?g=' + encodeURIComponent(G) : ''), { headers: etag ? { 'If-None-Match': etag } : {}, cache: 'no-cache' });
     const now = Number(r.headers.get('X-Now')); if (now) offset = now - Date.now();
-    if (r.status === 410) { location.reload(); return; }
+    if (r.status === 410) { if (G) location.replace('./'); else location.reload(); return; }
     if (r.status === 200) { etag = r.headers.get('ETag') || ''; D = await r.json(); render(); }
     if (r.ok || r.status === 304) lastOk = Date.now();
   } catch {}
@@ -177,7 +206,7 @@ async function poll() {
   // after the final the stats hardly change: check once a minute (keeps the website's saved copy well inside Cloudflare's free plan)
   pollTimer = setTimeout(poll, D && D.final ? 60000 : document.hidden ? 15000 : 3000);
   // the game is over and the stats computer stopped answering (shut off): reloading opens the website's saved copy
-  if (D && D.final && lastOk && Date.now() - lastOk > 30000 && !document.hidden && !reloading) { reloading = true; location.reload(); }
+  if (!G && D && D.final && lastOk && Date.now() - lastOk > 30000 && !document.hidden && !reloading) { reloading = true; location.reload(); }
 }
 let reloading = false;
 let pollTimer = null, busy = false;

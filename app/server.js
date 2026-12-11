@@ -524,6 +524,7 @@ function payload() {
     featured: featuredData(), scorebug: scorebug(), leaders: leadersRow(), lastTouch: R.lastTouch, lastFeatured: R.lastFeatured, clock: clockInfo(),
     talking: talkingPoints(), outputDir: OUT, launcher: LAUNCHER, version: { current: VERSION, latest: latestVersion, updatedFrom }, addresses: addresses(),
     arcs: E.ARCS, photos: photosMap(), logos: { home: logoFor('home').url, away: logoFor('away').url }, logoFiles: assetIndex.logos,
+    schedule: readSched().map(g => ({ id: g.id, when: schedText(g), startAt: g.startAt, squad: g.squad, away: g.away.name, home: g.home.name, awayAbbr: g.away.abbr, homeAbbr: g.home.abbr })),
     fanLink: Object.assign({}, fan.status, { port: FAN_PORT }), season: seasonBoth(), teamRows: TEAM_ROWS.map(([label, f]) => ({ stat: label, home: f(R.team.home), away: f(R.team.away) })), teamRowsPer: teamByPeriod(),
   };
 }
@@ -539,7 +540,7 @@ function fanData() {
     const t = R.team[side], rows = playerRows(side);
     return {
       name: T[side].name, abbr: T[side].abbr, short: T[side].short || T[side].abbr, color: T[side].color || '#333', color2: T[side].color2 || '#fff',
-      logo: logoFor(side).url ? '/logo/' + side + '?v=' + encodeURIComponent(path.basename(logoFor(side).file)) : '',
+      logo: fanLogo(side),
       score: s.score[side], fouls: t.foulsNow, bonus: s.bonus[side] || '', to: s.to[side], poss: !s.final && s.poss === side,
       per: Array.from({ length: Math.max(game.config.periods || 4, s.per) }, (_, k) => t.per[k] ?? ''),
       players: rows.filter(r => r.min !== '0:00' || r.pts || r.reb || r.pf || r.on_court || r.starter).map(r => ({
@@ -563,6 +564,7 @@ function fanData() {
     teamStatsPer: teamByPeriod().map(q => ({ per: q.per, label: q.label, current: q.current, rows: q.rows.map(r => [r.stat, r.away, r.home]) })),
     plays,
   };
+  if (fanData.og) Object.assign(data, fanData.og);
   const body = JSON.stringify(data);
   fanCache = { body, etag: '"' + crypto.createHash('sha1').update(body).digest('base64').slice(0, 20) + '"' };
   return fanCache;
@@ -854,7 +856,8 @@ function startText(withDay) {
 // run fn as the game fans should see: the current game, or the one that just ended (see prevFinal)
 function asFanGame(fn) { const pf = fanMode() === 'prev' ? prevFinal() : null; return pf ? withGame(Object.assign({}, pf.g, { ui: Object.assign({}, pf.g.ui) }), () => { game.ui.finalAt = pf.finalAt; return fn(); }) : fn(); }
 function sendFanData(req, res) {
-  const f = asFanGame(fanData);
+  const og = otherGames();
+  const f = asFanGame(() => { fanData.og = og; try { return fanData(); } finally { fanData.og = null; } });
   const h = { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', ETag: f.etag, 'X-Now': String(Date.now()), 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'X-Now, ETag' };
   if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, h); return res.end(); }
   res.writeHead(200, h); res.end(f.body);
@@ -862,18 +865,20 @@ function sendFanData(req, res) {
 // a small summary for the games home page (one link that lists every game): who's playing, score, period, clock
 function sendFanSummary(res) {
   if (fanMode() === 'upcoming') {
-    const T = game.teams, side = k => ({ name: T[k].name, abbr: T[k].abbr, color: T[k].color || '#333', score: 0, logo: logoFor(k).url ? '/logo/' + k + '?v=' + encodeURIComponent(path.basename(logoFor(k).file)) : '' });
+    const T = game.teams, side = k => ({ name: T[k].name, abbr: T[k].abbr, color: T[k].color || '#333', score: 0, logo: fanLogo(k) });
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
-    return res.end(JSON.stringify({ app: 'courtside', sport: 'basketball', squad: currentSquad(), upcoming: true, started: false, final: false, startAt: Number(game.config.startAt), startText: startText(true), away: side('away'), home: side('home') }));
+    return res.end(JSON.stringify({ app: 'courtside', sport: 'basketball', squad: currentSquad(), upcoming: true, started: false, final: false, startAt: Number(game.config.startAt), startText: startText(true), away: side('away'), home: side('home'), ...otherGames() }));
   }
-  return asFanGame(() => sendFanSummaryNow(res));
+  const og = otherGames();
+  return asFanGame(() => sendFanSummaryNow(res, og));
 }
-function sendFanSummaryNow(res) {
+function sendFanSummaryNow(res, og) {
   const s = R.state, T = game.teams, c = game.ui.clock;
-  const side = k => ({ name: T[k].name, abbr: T[k].abbr, color: T[k].color || '#333', score: s.score[k], logo: logoFor(k).url ? '/logo/' + k + '?v=' + encodeURIComponent(path.basename(logoFor(k).file)) : '' });
+  const side = k => ({ name: T[k].name, abbr: T[k].abbr, color: T[k].color || '#333', score: s.score[k], logo: fanLogo(k) });
   const left = c.running ? Math.max(0, (c.at + c.left * 1000 - Date.now()) / 1000) : c.left;
   const out = { app: 'courtside', sport: 'basketball', squad: currentSquad(), startAt: Number(game.config.startAt) || null, startText: startText(true), started: game.plays.length > 0, final: !!s.final, finalAt: s.final ? game.ui.finalAt || null : null, period: s.final ? 'Final' : s.perText,
     clock: { left: Math.round(left * 10) / 10, running: !!c.running && !s.final }, away: side('away'), home: side('home') };
+  Object.assign(out, og || {});
   res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
   res.end(JSON.stringify(out));
 }
@@ -883,6 +888,76 @@ function sendFanLogoNow(res, side) {
   if (!l || !l.file || !fs.existsSync(l.file)) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'Content-Type': MIME[path.extname(l.file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'public, max-age=3600' });
   res.end(fs.readFileSync(l.file));
+}
+// ---------- the schedule: games set up ahead of time (a doubleheader: girls at 5:30, boys at 7:00)
+// Each entry carries copies of both saved teams, boys/girls and the date & time. "Start" archives the game on
+// (like Start new game) and loads the entry. The fan link and the games home page show the first one as Up next.
+const SCHED_FILE = path.join(DATA, 'schedule.json');
+function readSched() {
+  const l = readJSON(SCHED_FILE, null), list = l && Array.isArray(l.games) ? l.games : [];
+  // an entry more than 12 hours past its time was never started: drop it
+  return list.filter(g => g && g.home && g.away && (!g.startAt || Date.now() - g.startAt < 12 * 3600e3)).sort((a, b) => (a.startAt || 9e15) - (b.startAt || 9e15));
+}
+function writeSched(list) { fs.writeFileSync(SCHED_FILE, JSON.stringify({ games: list }, null, 1)); fanCache = null; }
+const schedTeam = t => { const c = cleanTeam(t || {}); return { label: c.label, name: c.name || c.label, abbr: c.abbr, short: c.short, color: c.color, color2: c.color2, logoUrl: c.logoUrl, roster: c.roster }; };
+function schedText(g) {
+  if (!g.startAt) return '';
+  const o = { timeZone: g.startTz || undefined };
+  try {
+    const sameDay = new Date(g.startAt).toDateString() === new Date().toDateString();
+    const time = new Date(g.startAt).toLocaleTimeString('en-US', Object.assign({ hour: 'numeric', minute: '2-digit' }, o));
+    return sameDay ? time : new Date(g.startAt).toLocaleDateString('en-US', Object.assign({ weekday: 'short', month: 'short', day: 'numeric' }, o)) + ' · ' + time;
+  } catch { return ''; }
+}
+const squadName = q => q === 'girls' ? 'Girls' : q === 'boys' ? 'Boys' : '';
+// a logo on the fan link by team abbreviation, so a past or upcoming game's logos work too
+function fanLogoAbbr(abbr) { const f = assetIndex.logos[cap(abbr)]; return f ? '/logo/t/' + encodeURIComponent(cap(abbr)) + '?v=' + encodeURIComponent(f) : ''; }
+function fanLogo(side) { return fanLogoAbbr(game.teams[side].abbr) || (logoFor(side).url ? '/logo/' + side + '?v=' + encodeURIComponent(path.basename(logoFor(side).file)) : ''); }
+// archive the game on (if anything was entered) to the games folder, or the shared folder when set
+function archiveCurrent() {
+  if (!game.plays.length) return '';
+  const fname = (new Date().toISOString().slice(0, 10) + '_' + game.teams.away.abbr + '_at_' + game.teams.home.abbr + '_' + Date.now()).replace(/[^A-Za-z0-9_-]/g, '_') + '.json';
+  const out = JSON.stringify(Object.assign({ app: APP_TAG }, game), null, 1);
+  let saved = false;
+  if (sharedDir()) { try { fs.writeFileSync(path.join(sharedDir(), fname), out); saved = true; } catch (e) { console.error('Shared games folder: ' + e.message + ' (saved on this computer instead)'); } }
+  if (!saved) fs.writeFileSync(path.join(GAMES, fname), out);
+  prevFinalCache.at = 0; earlierCache.at = 0;
+  return fname;
+}
+// What fans see about other games tonight:
+//   next     the first scheduled game (Up next), with its time
+//   earlier  games that ended in the last 24 hours (archived), newest first, each with its own box score link (?g=)
+const gameToken = f => crypto.createHash('sha1').update('courtside-fan|' + f).digest('hex').slice(0, 12);
+let earlierCache = { at: 0, list: [] };
+function earlierGames() {
+  const now = Date.now();
+  if (now - earlierCache.at < 30000) return earlierCache.list;
+  const list = [];
+  for (const [f, fp] of archiveFiles()) {
+    try {
+      if (now - fs.statSync(fp).mtimeMs > FAN_KEEP_MS + 3600e3) continue;
+      const g = JSON.parse(fs.readFileSync(fp, 'utf8'));
+      if (!g || !g.teams || !Array.isArray(g.plays) || (g.app && g.app !== APP_TAG)) continue;
+      const fa = g.ui && g.ui.finalAt; if (!fa || now - fa > FAN_KEEP_MS) continue;
+      list.push({ token: gameToken(f), file: f, finalAt: fa, g });
+    } catch {}
+  }
+  list.sort((a, b) => b.finalAt - a.finalAt);
+  if (JSON.stringify(list.map(x => x.token)) !== JSON.stringify(earlierCache.list.map(x => x.token))) fanCache = null;
+  earlierCache = { at: now, list };
+  return list;
+}
+function otherGames() {
+  const showing = fanMode() === 'prev' && prevFinal() ? prevFinal().file : '';
+  const earlier = earlierGames().filter(x => x.file !== showing).slice(0, 4).map(x => withGame(x.g, () => {
+    const s = R.state, T = game.teams, side = k => ({ name: T[k].name, abbr: T[k].abbr, color: T[k].color || '#333', score: s.score[k], logo: fanLogoAbbr(T[k].abbr) });
+    return { g: x.token, squad: squadOfGame(game), label: squadName(squadOfGame(game)), final: true, away: side('away'), home: side('home') };
+  }));
+  // while the last final is still up, the game loaded next (not started yet) is the one coming up
+  const n = showing && game.config.startAt ? { squad: currentSquad(), startAt: Number(game.config.startAt), startTz: game.config.startTz, home: game.teams.home, away: game.teams.away } : readSched()[0];
+  const side = t => ({ name: t.name, abbr: t.abbr, color: t.color || '#333', logo: fanLogoAbbr(t.abbr) });
+  const next = n ? { squad: n.squad || '', label: squadName(n.squad), startAt: n.startAt || null, startText: schedText(n), away: side(n.away), home: side(n.home) } : null;
+  return { next, earlier };
 }
 // The fan-only server: listens on this computer only (127.0.0.1); cloudflared connects to it and gives it a public address.
 const FAN_HOME = PORT + 1; // the permanent address's Cloudflare route points here
@@ -896,18 +971,36 @@ const fanServer = http.createServer((req, res) => {
   try {
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    const qg = new URL(req.url, 'http://x').searchParams.get('g');
+    if (p === '/fans.json' && qg) {
+      // one of tonight's earlier games (final): its own box score, on the same page
+      const x = earlierGames().find(e => e.token === qg);
+      if (!x) { res.writeHead(410, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' }); return res.end('{"gone":true}'); }
+      const sc = fanCache; fanCache = null;
+      let f; try { f = withGame(Object.assign({}, x.g, { ui: Object.assign({}, x.g.ui) }), () => { game.ui.finalAt = x.finalAt; return fanData(); }); } finally { fanCache = sc; }
+      const h = { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', ETag: f.etag, 'X-Now': String(Date.now()), 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'X-Now, ETag' };
+      if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, h); return res.end(); }
+      res.writeHead(200, h); return res.end(f.body);
+    }
+    if (p.startsWith('/logo/t/')) {
+      const f = assetIndex.logos[cap(p.slice(8))], fp = f && path.join(ASSETS, 'logos', f);
+      if (!fp || !fs.existsSync(fp)) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'public, max-age=3600' });
+      return res.end(fs.readFileSync(fp));
+    }
     if (fanMode() === 'upcoming') {
       if (p === '/fans.json') { res.writeHead(410, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' }); return res.end('{"gone":true}'); }
-      if (p === '/' || p === '/fans') {
+      if ((p === '/' || p === '/fans') && !qg) {
         const T = game.teams, next = `<p class="next">Next game: <b>${escHtml(T.away.name)} at ${escHtml(T.home.name)}</b><br>${escHtml(startText(true))}</p>`;
+        const fin = otherGames().earlier.map(e => `<p class="next"><a href="./?g=${encodeURIComponent(e.g)}">Final${e.label ? ' · ' + escHtml(e.label) : ''}: ${escHtml(e.away.abbr)} ${e.away.score}, ${escHtml(e.home.abbr)} ${e.home.score} · Box score ›</a></p>`).join('');
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex' });
-        return res.end(NO_GAME_PAGE.replace('<p>Check back at game time.</p>', '<p>Check back at game time.</p>' + next).replace('</style>', '.next{margin-top:16px;color:#eef2f8;line-height:1.5}.next b{color:#fff}</style>'));
+        return res.end(NO_GAME_PAGE.replace('<p>Check back at game time.</p>', '<p>Check back at game time.</p>' + next + fin).replace('</style>', '.next{margin-top:16px;color:#eef2f8;line-height:1.5}.next b{color:#fff}.next a{color:#ffb35c;text-decoration:none}</style>'));
       }
     }
     if (fanExpired()) {
       // the game ended more than a day ago: the box score comes down until the next game starts
       if (p === '/fans.json' || p === '/summary.json') { res.writeHead(410, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' }); return res.end('{"gone":true}'); }
-      if (p === '/' || p === '/fans') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex' }); return res.end(NO_GAME_PAGE); }
+      if ((p === '/' || p === '/fans') && !qg) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex' }); return res.end(NO_GAME_PAGE); }
     }
     if (p === '/fans.json') return sendFanData(req, res);
     if (p === '/summary.json') return sendFanSummary(res);
@@ -1297,14 +1390,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/api/newgame' && req.method === 'POST') {
       const b = await body(req);
-      if (game.plays.length) {
-        const fname = (new Date().toISOString().slice(0, 10) + '_' + game.teams.away.abbr + '_at_' + game.teams.home.abbr + '_' + Date.now()).replace(/[^A-Za-z0-9_-]/g, '_') + '.json';
-        const out = JSON.stringify(Object.assign({ app: APP_TAG }, game), null, 1);
-        // the shared folder when there is one (falls back to this computer if it can't be written)
-        let saved = false;
-        if (sharedDir()) { try { fs.writeFileSync(path.join(sharedDir(), fname), out); saved = true; } catch (e) { console.error('Shared games folder: ' + e.message + ' (saved on this computer instead)'); } }
-        if (!saved) fs.writeFileSync(path.join(GAMES, fname), out);
-      }
+      archiveCurrent();
       const keepTeams = b.keepTeams !== false ? JSON.parse(JSON.stringify(game.teams)) : null;
       const keepCfg = Object.assign({}, game.config);
       game = defaultGame();
@@ -1315,6 +1401,34 @@ const server = http.createServer(async (req, res) => {
       nextId = 1;
       changed('new game');
       return send(res, 200, { ok: true });
+    }
+    if (p === '/api/schedule' && req.method === 'GET') return send(res, 200, { games: readSched().map(g => Object.assign({}, g, { when: schedText(g) })) });
+    if (p === '/api/schedule/add' && req.method === 'POST') {
+      const b = await body(req);
+      if (!b.home || !b.away || !(b.home.name || b.home.abbr) || !(b.away.name || b.away.abbr)) return send(res, 400, { error: 'Pick both teams' });
+      const list = readSched();
+      list.push({ id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), startAt: Number(b.startAt) || null, startTz: b.startTz || '', squad: ['girls', 'boys'].includes(b.squad) ? b.squad : '', ourTeam: b.ourTeam === 'away' ? 'away' : 'home', home: schedTeam(b.home), away: schedTeam(b.away) });
+      writeSched(list.sort((x, y) => (x.startAt || 9e15) - (y.startAt || 9e15))); changed('schedule');
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/schedule/delete' && req.method === 'POST') { const b = await body(req); writeSched(readSched().filter(g => g.id !== b.id)); changed('schedule'); return send(res, 200, { ok: true }); }
+    if (p === '/api/schedule/start' && req.method === 'POST') {
+      // archive the game on and load a scheduled one: its teams, boys/girls and date & time; the rules stay
+      const b = await body(req), list = readSched(), g = list.find(x => x.id === b.id);
+      if (!g) return send(res, 404, { error: 'That game is no longer on the schedule' });
+      archiveCurrent();
+      const keepCfg = Object.assign({}, game.config);
+      game = defaultGame();
+      game.config = Object.assign(game.config, keepCfg, { squad: g.squad || '', startAt: g.startAt || null, startTz: g.startTz || '', ourTeam: g.ourTeam || keepCfg.ourTeam || 'home' });
+      for (const side of ['home', 'away']) { game.teams[side] = Object.assign(game.teams[side], JSON.parse(JSON.stringify(g[side]))); E.assignIds(game.teams[side]); }
+      clockSet(game.config.plen * 60, false);
+      nextId = 1;
+      writeSched(list.filter(x => x.id !== g.id));
+      scanAssets();
+      const logoMsgs = [];
+      for (const side of ['home', 'away']) { const t = game.teams[side]; if (t.logoUrl && !assetIndex.logos[cap(t.abbr)]) { try { await fetchLogo(t.abbr, t.logoUrl); } catch (e) { logoMsgs.push(`${t.abbr} logo: ${e.message}`); } } }
+      changed('scheduled game');
+      return send(res, 200, { ok: true, logos: logoMsgs });
     }
     if (p === '/api/import' && req.method === 'POST') { const b = await body(req); if (b.plays && b.teams) { game = Object.assign(defaultGame(), b); game.config = Object.assign({}, DEFAULT_CONFIG, game.config || {}); game.ui = Object.assign(DEFAULT_UI(), game.ui || {}); game.ui.clock.running = false; for (const side of ['home', 'away']) E.assignIds(game.teams[side]); nextId = game.plays.length + 1000; changed('import'); return send(res, 200, { ok: true }); } return send(res, 400, { error: 'not a Courtside game file' }); }
     if (p === '/api/games') return send(res, 200, [...archiveFiles().keys()]);

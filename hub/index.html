@@ -65,6 +65,13 @@ const SETTINGS = {
   .when { font: 600 14px Oswald, sans-serif; letter-spacing: .05em; color: var(--text); font-variant-numeric: tabular-nums; }
   .go { color: var(--acc); font-weight: 600; white-space: nowrap; }
   .msg { color: var(--mute); font-size: 14px; }
+  .gw { display: grid; }
+  .gw.has .g { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .more { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; background: #0f1520; border: 1px solid var(--line); border-top: 0; padding: 9px 16px; font-size: 13px; }
+  .more:last-child { border-radius: 0 0 16px 16px; }
+  .more .k { font: 600 11px Oswald, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--acc); white-space: nowrap; }
+  .more .m { flex: 1; min-width: 0; font: 600 14px Oswald, sans-serif; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .more .r { color: var(--mute); white-space: nowrap; }
   .note { text-align: center; color: var(--mute); font-size: 12px; margin-top: 22px; }
 </style>
 </head>
@@ -117,9 +124,17 @@ function card(g) {
   else if (!d.started) when = d.startText || 'Starting soon';
   else when = [d.period, clockText(g)].filter(Boolean).join(' · ');
   const extra = !d.final && d.started && d.situation ? `<span>${esc(d.situation)}</span>` : '';
-  return `<a class="g" href="${esc(g.link || g.url)}/"><div class="top"><div class="lbl">${esc(g.label)}</div><div class="st ${st[0]}">${st[1]}</div></div>
+  const sq = d.squad === 'girls' ? 'Girls' : d.squad === 'boys' ? 'Boys' : '';
+  const main = `<a class="g" href="${esc(g.link || g.url)}/"><div class="top"><div class="lbl">${esc(g.label)}${sq ? ' · ' + sq : ''}</div><div class="st ${st[0]}">${st[1]}</div></div>
     <div class="match">${row(a, 'away')}${row(h, 'home')}</div>
     <div class="foot"><span class="when" data-clock="${g.i}">${esc(when)}</span>${extra}<span class="go">${d.final ? 'Box score ›' : d.upcoming ? '' : 'Follow ›'}</span></div></a>`;
+  // the rest of the night on the same computer: the game coming up next and games that already ended tonight
+  let more = '';
+  const nm = t => esc(t.abbr || t.name);
+  if (d.next) more += `<div class="more"><span class="k">Up next${d.next.label ? ' · ' + esc(d.next.label) : ''}</span><span class="m">${nm(d.next.away)} at ${nm(d.next.home)}</span><span class="r">${esc(d.next.startText || '')}</span></div>`;
+  // (an earlier game's box score comes from the stats computer, so not while showing the website's saved copy)
+  if (g.link === g.url) for (const e of d.earlier || []) more += `<a class="more" href="${esc(g.link || g.url)}/?g=${encodeURIComponent(e.g)}"><span class="k">Final${e.label ? ' · ' + esc(e.label) : ''}</span><span class="m">${nm(e.away)} ${esc(e.away.score)}, ${nm(e.home)} ${esc(e.home.score)}</span><span class="r">Box score ›</span></a>`;
+  return `<div class="gw${more ? ' has' : ''}">${main}${more}</div>`;
 }
 
 function render() {

@@ -327,6 +327,16 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu
     <a href="/export/game.json"><button>Save game file</button></a>
     <label style="display:inline-block"><button onclick="this.nextElementSibling.click()">Load game file</button><input type="file" id="loadFile" accept=".json" style="display:none"></label>
   </div>
+  <h3 style="margin:18px 0 4px">Schedule: games coming up</h3>
+  <p class="mut sm" style="margin:0 0 8px">Set up the rest of the night ahead of time, like the boys game after the girls. The first game here shows on the fan link and the games home page as <b>Up next</b> with its time. When the game you're on is over, press <b>Start</b> on the next one: the finished game is saved (fans can still open its box score) and the new teams, Girls/Boys and time load.</p>
+  <div class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
+    <label class="f" style="flex:1;min-width:170px">Away team<select id="schAway"></select></label>
+    <label class="f" style="flex:1;min-width:170px">Home team<select id="schHome"></select></label>
+    <label class="f">Date &amp; time<input type="datetime-local" id="schStart"></label>
+    <label class="f">Teams are<select id="schSquad"><option value="">Not set</option><option value="girls">Girls</option><option value="boys">Boys</option></select></label>
+    <button type="button" id="schAdd" class="on">Add to schedule</button>
+  </div>
+  <div id="schList" class="sm" style="margin-top:8px"></div>
   <h3 style="margin:18px 0 4px">Shared games folder</h3>
   <div id="sharedBox" class="sm"></div>
   <h3 style="margin:18px 0 4px">Past games</h3>
@@ -965,6 +975,7 @@ function teamForm(side) {
     el('div', { id: side + 'RosterInfo', class: 'rinfo' }, `${(t.roster || []).length} players`));
 }
 function refreshLibSelects() { for (const s of ['home', 'away']) { const old = $('#' + s + 'Lib'); if (old) old.replaceWith(libSelect(s)); } }
+const _rls = refreshLibSelects; refreshLibSelects = () => { _rls(); if ($("#schAway")) schFill(); };
 // redraw the setup forms but keep what's been typed
 function openSetupKeep() { const keep = { home: formTeam('home'), away: formTeam('away') }; const lbl = { home: $('#homeLabel').value, away: $('#awayLabel').value }; openSetup(true).then(() => { for (const s of ['home', 'away']) { fillTeam(s, Object.assign({ label: lbl[s] }, keep[s])); } }); }
 // Reads a roster pasted from anywhere: MaxPreps, a school site, a spreadsheet, or typed lines. Columns can be in any
@@ -1131,6 +1142,43 @@ async function loadShared() {
   if ($('#sharedOff')) $('#sharedOff').onclick = () => set('');
   if ($('#sharedCopy')) $('#sharedCopy').onclick = async () => { const r = await api('/api/shared/copy', 'POST'); toast(r && r.ok ? `Copied ${r.copied} game${r.copied === 1 ? '' : 's'}` : (r && r.error) || 'Could not copy'); loadShared(); loadPastGames(); };
 }
+// ---------- schedule (games coming up)
+function schFill() {
+  for (const side of ['away', 'home']) {
+    const sel = $('#sch' + (side === 'away' ? 'Away' : 'Home')), keep = sel.value;
+    sel.innerHTML = `<option value="">${LIB.teams.length ? 'Pick a saved team…' : 'No saved teams yet'}</option>` + LIB.teams.map(t => `<option value="${esc(t.key)}">${esc(t.label)}</option>`).join('');
+    sel.value = keep;
+  }
+}
+async function loadSchedule() {
+  const box = $('#schList'); if (!box) return;
+  try { if (!LIB.teams.length) LIB = await api('/api/library'); } catch {}
+  schFill();
+  if (!$('#schStart').value) { const d = new Date(); d.setHours(19, 0, 0, 0); $('#schStart').value = localDT(d.getTime()); }
+  let S; try { S = await api('/api/schedule'); } catch { box.textContent = 'Could not load the schedule.'; return; }
+  if (!S.games.length) { box.innerHTML = '<span class="mut">Nothing scheduled.</span>'; return; }
+  box.innerHTML = `<table class="past">${S.games.map((g, i) => `<tr><td style="white-space:nowrap">${i === 0 ? '<b style="color:var(--acc2)">Up next</b> · ' : ''}${esc(g.when || 'No time set')}</td><td>${g.squad ? (g.squad === 'girls' ? 'Girls' : 'Boys') : ''}</td><td>${esc(g.away.name)} at ${esc(g.home.name)}</td>
+    <td style="white-space:nowrap;text-align:right"><button type="button" data-sstart="${esc(g.id)}" class="on">Start</button> <button type="button" data-sdel="${esc(g.id)}">Remove</button></td></tr>`).join('')}</table>`;
+  box.querySelectorAll('[data-sstart]').forEach(b => b.onclick = e => tapTwice(e.currentTarget, D && D.game.plays.length ? 'Tap again: save this game and start that one' : 'Tap again: start that game', async () => {
+    const r = await api('/api/schedule/start', 'POST', { id: b.dataset.sstart });
+    if (r && r.error) return toast(r.error);
+    sel = null; prompt = null; toast('Game loaded' + (r.logos && r.logos.length ? ' · ' + r.logos.join(' · ') : ''));
+    setTimeout(() => { openSetup(); loadSchedule(); loadPastGames(); }, 400);
+  }));
+  box.querySelectorAll('[data-sdel]').forEach(b => b.onclick = async () => { await api('/api/schedule/delete', 'POST', { id: b.dataset.sdel }); loadSchedule(); });
+}
+$('#schAdd').onclick = async () => {
+  const pick = id => LIB.teams.find(t => t.key === $(id).value);
+  const away = pick('#schAway'), home = pick('#schHome');
+  if (!away || !home) return toast('Pick both teams from your saved teams');
+  const v = $('#schStart').value, startAt = v ? new Date(v).getTime() : null;
+  const squad = $('#schSquad').value || (home.squad === away.squad ? home.squad || '' : home.squad || away.squad || '');
+  const r = await api('/api/schedule/add', 'POST', { away, home, startAt, squad, ourTeam: D && D.game.config.ourTeam === 'away' ? 'away' : 'home', startTz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  if (r && r.error) return toast(r.error);
+  toast(`Scheduled: ${away.label} at ${home.label}`); $('#schAway').value = ''; $('#schHome').value = ''; $('#schSquad').value = ''; loadSchedule();
+};
+['#schAway', '#schHome'].forEach(id => $(id).addEventListener('change', () => { const t = LIB.teams.find(x => x.key === $(id).value); if (t && t.squad && !$('#schSquad').value) $('#schSquad').value = t.squad; }));
+$('#setupBtn').addEventListener('click', loadSchedule);
 $('#setupBtn').addEventListener('click', loadShared);
 $('#setupBtn').addEventListener('click', loadPastGames);
 $('#setupBtn').onclick = openSetup;

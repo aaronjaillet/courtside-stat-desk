@@ -37,3 +37,7 @@ Edit `index.html`, then in the Pages project choose **Create deployment** (or *U
 
 ## Games on at the same time
 Every computer running a game at the same moment needs its **own** tunnel and token (Networking › Tunnels). Two computers running the same token split fans between them. One computer running both Courtside and StatWoman can share a tunnel with two routes: `HTTP 127.0.0.1:8789` (basketball) and `HTTP 127.0.0.1:8797` (football).
+
+## Doubleheaders
+
+One card per stats computer. With games on Courtside's schedule (Setup › Schedule), the card shows the game coming up as an *Up next* row with its time, and games that ended tonight as *Final · Girls* rows that open their box score. The card's label adds *Girls* or *Boys* from the game on.
